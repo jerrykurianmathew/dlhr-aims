@@ -56,14 +56,12 @@ jobs:
           mv deploy.zip ftp_upload/
           mv unzip.php ftp_upload/
 
-      - name: Upload ZIP via FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.4
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          server-dir: public_html/aims-dreamlandhillresidency-com/
-          local-dir: ftp_upload/
+      - name: Upload ZIP via curl FTP
+        run: |
+          echo "Uploading deploy.zip..."
+          curl -T ftp_upload/deploy.zip ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/deploy.zip --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
+          echo "Uploading unzip.php..."
+          curl -T ftp_upload/unzip.php ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/unzip.php --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
 
       - name: Extract on Server
         run: |
