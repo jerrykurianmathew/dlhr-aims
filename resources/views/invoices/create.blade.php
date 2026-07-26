@@ -1,0 +1,364 @@
+<x-app-layout>
+    <x-slot name="header">
+        <div style="display:flex; flex-direction:column; gap:4px; min-width:0">
+            <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">
+                <a href="{{ route('invoices.index') }}">Invoices</a> / Builder
+            </div>
+            <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">New Invoice</h1>
+        </div>
+    </x-slot>
+
+    <div x-data="invoiceBuilder()" style="max-width:1000px">
+        <form action="{{ route('invoices.store') }}" method="POST" id="invoiceForm" style="display:flex; flex-direction:column; gap:24px">
+            @csrf
+
+            <div style="display:flex; gap:20px">
+                <!-- Left Column: Primary Details -->
+                <div style="flex:2; display:flex; flex-direction:column; gap:20px">
+                    <div style="border:1px solid var(--border-color); background:var(--bg-card); padding:24px; display:flex; flex-direction:column; gap:16px">
+                        <div style="font-size:14px; font-weight:600; border-bottom:1px solid var(--border-color); padding-bottom:8px; margin-bottom:8px">Billing Details</div>
+                        
+                        <div style="display:flex; gap:16px">
+                            <div style="display:flex; flex-direction:column; gap:6px; flex:1">
+                                <label style="font-size:12px; font-weight:500">Invoice Number</label>
+                                <input type="text" name="invoice_number" value="{{ $invoiceNumber }}" readonly style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:oklch(0.95 0 0); color:oklch(0.5 0 0)">
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:6px; flex:1">
+                                <label style="font-size:12px; font-weight:500">Invoice Date *</label>
+                                <input type="date" name="invoice_date" value="{{ date('Y-m-d') }}" required style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:oklch(1 0 0)">
+                            </div>
+                        </div>
+
+                        <div style="display:flex; gap:16px">
+                            <div style="display:flex; flex-direction:column; gap:6px; flex:1">
+                                <label style="font-size:12px; font-weight:500">Check-in Date</label>
+                                <input type="date" name="check_in_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:6px; flex:1">
+                                <label style="font-size:12px; font-weight:500">Check-out Date</label>
+                                <input type="date" name="check_out_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                            </div>
+                        </div>
+
+                        <div style="display:flex; flex-direction:column; gap:6px">
+                            <label style="font-size:12px; font-weight:500">Client *</label>
+                            <select name="client_id" required style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:oklch(1 0 0)">
+                                <option value="">Select a client...</option>
+                                @foreach($clients as $client)
+                                    <option value="{{ $client->id }}">{{ $client->name }} ({{ $client->phone ?? $client->email }})</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="border:1px solid var(--border-color); background:var(--bg-card)">
+                        <div style="padding:16px 24px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center">
+                            <div style="font-size:14px; font-weight:600">Line Items</div>
+                            <button type="button" @click="addItem" style="padding:4px 10px; background:var(--text-main); color:var(--bg-card); font-size:11px; font-weight:500; cursor:pointer; border:none; border-radius:2px">Add Room</button>
+                        </div>
+                        
+                        <div style="padding:24px; display:flex; flex-direction:column; gap:20px">
+                            <template x-for="(item, index) in items" :key="index">
+                                <div style="display:flex; flex-direction:column; gap:12px; padding:16px; border:1px dashed oklch(0.28 0.02 60 / 0.3); border-radius:4px; position:relative">
+                                    <button type="button" @click="removeItem(index)" style="position:absolute; top:12px; right:12px; background:transparent; border:none; color:oklch(0.6 0.15 20); font-size:18px; cursor:pointer; line-height:1" title="Remove">&times;</button>
+                                    
+                                    <div style="display:flex; gap:12px; align-items:flex-end">
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:2">
+                                            <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Room *</label>
+                                            <select x-model="item.room_id" :name="'items['+index+'][room_id]'" @change="updateBaseRate(index, $event.target.value)" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)">
+                                                <option value="">Select room</option>
+                                                @foreach($rooms as $room)
+                                                    <option value="{{ $room->id }}" data-rate="{{ $room->base_rate }}">Room {{ $room->room_number }} ({{ $room->room_type }})</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div style="display:flex; flex-direction:column; gap:4px; width:70px">
+                                            <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Nights *</label>
+                                            <input type="number" min="1" x-model="item.nights" :name="'items['+index+'][nights]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)">
+                                        </div>
+                                        <div style="display:flex; flex-direction:column; gap:4px; width:100px">
+                                            <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Rate (₹) *</label>
+                                            <input type="number" step="0.01" min="0" x-model="item.base_rate" :name="'items['+index+'][base_rate]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)">
+                                        </div>
+                                    </div>
+
+                                    <div style="display:flex; gap:12px; align-items:flex-end">
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1">
+                                            <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Discount Type</label>
+                                            <select x-model="item.discount_type" :name="'items['+index+'][discount_type]'" @change="calculateTotals()" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)">
+                                                <option value="">None</option>
+                                                <option value="percentage">Percentage (%)</option>
+                                                <option value="fixed">Fixed Amount (₹)</option>
+                                            </select>
+                                        </div>
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1">
+                                            <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Discount Value</label>
+                                            <input type="number" step="0.01" min="0" x-model="item.discount_value" :name="'items['+index+'][discount_value]'" @input="calculateTotals()" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)" :disabled="!item.discount_type">
+                                        </div>
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1.5">
+                                            <label style="font-size:11px; font-weight:500; color:var(--text-muted)">GST Rate *</label>
+                                            <select x-model="item.gst_rate_id" :name="'items['+index+'][gst_rate_id]'" @change="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)">
+                                                @foreach($gstRates as $rate)
+                                                    <option value="{{ $rate->id }}" data-percent="{{ $rate->rate_percentage }}">{{ $rate->name }} ({{ $rate->rate_percentage }}%)</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                    </div>
+                                    
+                                    <div style="display:flex; justify-content:flex-end; padding-top:8px; border-top:1px solid var(--border-color); margin-top:4px">
+                                        <div style="font-size:12px; color:var(--text-muted)">Item Total: <strong style="color:var(--text-main); font-family:'Source Serif 4',serif; font-size:15px">₹<span x-text="formatMoney(itemTotal(index))"></span></strong></div>
+                                    </div>
+                                </div>
+                            </template>
+                            
+                            <div x-show="items.length === 0" style="text-align:center; padding:20px; color:var(--text-muted); font-size:13px">
+                                No items added. Click "Add Room" to begin.
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div style="border:1px solid var(--border-color); background:var(--bg-card); padding:24px; display:flex; flex-direction:column; gap:16px">
+                        <div style="font-size:14px; font-weight:600; border-bottom:1px solid var(--border-color); padding-bottom:8px">Customer Notes</div>
+                        <textarea name="customer_notes" rows="3" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:oklch(1 0 0); resize:vertical" placeholder="Any terms, conditions, or remarks for the customer..."></textarea>
+                    </div>
+                </div>
+
+                <!-- Right Column: Summary & Payment -->
+                <div style="flex:1; display:flex; flex-direction:column; gap:20px">
+                    <div style="border:1px solid var(--border-color); background:var(--bg-sidebar); position:sticky; top:80px">
+                        <div style="padding:16px 20px; border-bottom:1px solid var(--border-color)">
+                            <div style="font-size:14px; font-weight:600">Invoice Summary</div>
+                        </div>
+                        <div style="padding:20px; display:flex; flex-direction:column; gap:12px; font-size:13px">
+                            <div style="display:flex; justify-content:space-between">
+                                <span style="color:var(--text-muted)">Subtotal</span>
+                                <span style="font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums">₹<span x-text="formatMoney(summary.subtotal)"></span></span>
+                            </div>
+                            <div style="display:flex; justify-content:space-between">
+                                <span style="color:var(--text-muted)">Discount</span>
+                                <span style="font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; color:oklch(0.6 0.15 20)">-₹<span x-text="formatMoney(summary.discount)"></span></span>
+                            </div>
+                            <div style="display:flex; justify-content:space-between">
+                                <span style="color:var(--text-muted)">Taxable Amount</span>
+                                <span style="font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums">₹<span x-text="formatMoney(summary.taxable)"></span></span>
+                            </div>
+                            <div style="display:flex; justify-content:space-between">
+                                <span style="color:var(--text-muted)">Total GST</span>
+                                <span style="font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums">₹<span x-text="formatMoney(summary.gst)"></span></span>
+                            </div>
+                            <div style="height:1px; background:var(--border-color); margin:4px 0"></div>
+                            <div style="display:flex; justify-content:space-between; font-weight:600; font-size:16px">
+                                <span>Grand Total</span>
+                                <span style="font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; letter-spacing:-0.01em">₹<span x-text="formatMoney(summary.total)"></span></span>
+                            </div>
+                        </div>
+                        
+                        <div style="padding:20px; border-top:1px dashed var(--border-color); display:flex; flex-direction:column; gap:12px; background:var(--bg-card)">
+                            <div style="font-size:13px; font-weight:600; margin-bottom:12px">Payment Details</div>
+                            
+                            <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:16px">
+                                <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Advance Amount (₹)</label>
+                                <input type="number" step="0.01" min="0" name="advance_paid" x-model="summary.advance" @input="calculateTotals()" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                            </div>
+                            
+                            <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:11px">
+                                <thead>
+                                    <tr style="border-bottom:1px solid var(--border-color)">
+                                        <th style="text-align:left; padding:8px; font-weight:600; color:var(--text-muted); text-transform:uppercase">Deposit To</th>
+                                        <th style="text-align:right; padding:8px; font-weight:600; color:var(--text-muted); text-transform:uppercase">Amount Received</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td style="padding:8px">
+                                            <select name="payment_method_id" style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card)">
+                                                <option value="">Pending / To be paid</option>
+                                                @foreach($accounts as $account)
+                                                    <option value="{{ $account->id }}">{{ $account->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td style="padding:8px">
+                                            <input type="number" step="0.01" min="0" name="payment_amount" x-model="summary.paymentAmount" @input="calculateTotals()" style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); text-align:right" placeholder="0.00">
+                                        </td>
+                                    </tr>
+                                    <tr x-show="showSplitPayment">
+                                        <td style="padding:8px">
+                                            <select name="split_payment_method_id" style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card)">
+                                                <option value="">Select Account</option>
+                                                @foreach($accounts as $account)
+                                                    <option value="{{ $account->id }}">{{ $account->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td style="padding:8px">
+                                            <input type="number" step="0.01" min="0" name="split_payment_amount" x-model="summary.splitAmount" @input="calculateTotals()" style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); text-align:right" placeholder="0.00">
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; padding:0 8px">
+                                <div>
+                                    <button type="button" @click="showSplitPayment = true" x-show="!showSplitPayment" style="background:transparent; border:none; color:var(--text-main); font-size:12px; font-weight:500; cursor:pointer; display:flex; align-items:center; gap:4px; padding:4px 0">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
+                                        Add Split Payment
+                                    </button>
+                                    <button type="button" @click="showSplitPayment = false; summary.splitAmount = ''; document.querySelector('input[name=split_payment_amount]').value = ''; document.querySelector('select[name=split_payment_method_id]').value = ''; calculateTotals()" x-show="showSplitPayment" style="background:transparent; border:none; color:oklch(0.6 0.15 20); font-size:12px; font-weight:500; cursor:pointer; display:flex; align-items:center; gap:4px; padding:4px 0">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="8" y1="12" x2="16" y2="12"></line></svg>
+                                        Remove Split Payment
+                                    </button>
+                                </div>
+                                <div style="display:flex; flex-direction:column; gap:8px; text-align:right; font-size:12px">
+                                    <div style="display:flex; justify-content:space-between; gap:20px; color:var(--text-main)">
+                                        <div style="font-weight:600">Total (₹) :</div>
+                                        <div style="font-variant-numeric:tabular-nums" x-text="formatMoney((parseFloat(summary.paymentAmount) || 0) + (parseFloat(summary.splitAmount) || 0))">0.00</div>
+                                    </div>
+                                    <div style="display:flex; justify-content:space-between; gap:20px; color:oklch(0.6 0.15 20)">
+                                        <div>Balance Amount (₹) :</div>
+                                        <div style="font-variant-numeric:tabular-nums" x-text="formatMoney(Math.max(0, summary.total - summary.advance - (parseFloat(summary.paymentAmount) || 0) - (parseFloat(summary.splitAmount) || 0)))">0.00</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <div style="padding:16px 20px; border-top:1px solid var(--border-color)">
+                            <button type="submit" style="width:100%; padding:12px 16px; background:var(--accent); color:var(--bg-card); font-size:14px; font-weight:600; cursor:pointer; border:none; border-radius:2px; text-align:center" onmouseover="this.style.background='oklch(0.42 0.11 155)'" onmouseout="this.style.background='var(--accent)'" :disabled="items.length === 0">
+                                Save Invoice
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <!-- Pass PHP GST Rates to JS -->
+    <script>
+        window.gstRatesMap = {
+            @foreach($gstRates as $rate)
+                "{{ $rate->id }}": {{ $rate->rate_percentage }},
+            @endforeach
+        };
+        
+        window.roomAdvancesMap = {
+            @foreach($roomAdvances as $roomId => $amount)
+                "{{ $roomId }}": {{ $amount }},
+            @endforeach
+        };
+
+        function invoiceBuilder() {
+            return {
+                items: [
+                    { room_id: '', nights: 1, base_rate: 0, discount_type: 'amount', discount_value: 0, amount: 0, gst_rate_id: '', cgst: 0, sgst: 0, total: 0 }
+                ],
+                showSplitPayment: false,
+                summary: {
+                    subtotal: 0,
+                    discount: 0,
+                    taxable: 0,
+                    gst: 0,
+                    total: 0,
+                    advance: 0,
+                    balance: 0,
+                    paymentAmount: '',
+                    splitAmount: ''
+                },
+                
+                init() {
+                    this.calculateTotals();
+                },
+
+                addItem() {
+                    this.items.push({ room_id: '', nights: 1, base_rate: 0, discount_type: '', discount_value: 0, gst_rate_id: '{{ $gstRates->first()->id ?? "" }}' });
+                    this.calculateTotals();
+                },
+
+                removeItem(index) {
+                    this.items.splice(index, 1);
+                    this.fetchAdvances();
+                    this.calculateTotals();
+                },
+
+                updateBaseRate(index, roomId) {
+                    if(!roomId) return;
+                    // Simple hack to get data-rate from the selected option
+                    const selectEl = document.querySelector(`select[name="items[${index}][room_id]"]`);
+                    const option = selectEl.options[selectEl.selectedIndex];
+                    if(option && option.dataset.rate) {
+                        this.items[index].base_rate = parseFloat(option.dataset.rate);
+                    }
+                    this.fetchAdvances();
+                    this.calculateTotals();
+                },
+                
+                fetchAdvances() {
+                    let totalAdvance = 0;
+                    this.items.forEach(item => {
+                        if (item.room_id && window.roomAdvancesMap[item.room_id]) {
+                            totalAdvance += parseFloat(window.roomAdvancesMap[item.room_id]);
+                        }
+                    });
+                    this.summary.advance = totalAdvance;
+                },
+
+                itemTotal(index) {
+                    const item = this.items[index];
+                    let base = (parseFloat(item.nights) || 0) * (parseFloat(item.base_rate) || 0);
+                    let discount = 0;
+                    
+                    if (item.discount_type === 'percentage') {
+                        discount = base * ((parseFloat(item.discount_value) || 0) / 100);
+                    } else if (item.discount_type === 'fixed') {
+                        discount = parseFloat(item.discount_value) || 0;
+                    }
+                    
+                    let taxable = Math.max(0, base - discount);
+                    let gstPercent = window.gstRatesMap[item.gst_rate_id] || 0;
+                    let gst = taxable * (gstPercent / 100);
+                    
+                    return taxable + gst;
+                },
+
+                calculateTotals() {
+                    let subtotal = 0;
+                    let totalDiscount = 0;
+                    let totalTaxable = 0;
+                    let totalGst = 0;
+
+                    this.items.forEach(item => {
+                        let base = (parseFloat(item.nights) || 0) * (parseFloat(item.base_rate) || 0);
+                        let discount = 0;
+                        
+                        if (item.discount_type === 'percentage') {
+                            discount = base * ((parseFloat(item.discount_value) || 0) / 100);
+                        } else if (item.discount_type === 'fixed') {
+                            discount = parseFloat(item.discount_value) || 0;
+                        }
+                        
+                        let taxable = Math.max(0, base - discount);
+                        let gstPercent = window.gstRatesMap[item.gst_rate_id] || 0;
+                        let gst = taxable * (gstPercent / 100);
+
+                        subtotal += base;
+                        totalDiscount += discount;
+                        totalTaxable += taxable;
+                        totalGst += gst;
+                    });
+
+                    this.summary.subtotal = subtotal;
+                    this.summary.discount = totalDiscount;
+                    this.summary.taxable = totalTaxable;
+                    this.summary.gst = totalGst;
+                    this.summary.total = totalTaxable + totalGst;
+                    this.summary.balance = Math.max(0, this.summary.total - (parseFloat(this.summary.advance) || 0));
+                },
+
+                formatMoney(amount) {
+                    return parseFloat(amount).toFixed(2);
+                }
+            }
+        }
+    </script>
+</x-app-layout>

@@ -1,0 +1,16 @@
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body { margin:0; padding:0; }
+body { background:oklch(0.968 0.009 85); color:oklch(0.245 0.015 55); font-family:'IBM Plex Sans',system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+a { color:oklch(0.5 0.11 155); text-decoration:none; }
+a:hover { color:oklch(0.42 0.11 155); text-decoration:underline; }
+input, select, textarea, button { font-family:inherit; font-size:inherit; color:inherit; }
+input:focus, select:focus, textarea:focus { outline:1.5px solid oklch(0.5 0.11 155 / 0.6); outline-offset:-1px; }
+::selection { background:oklch(0.5 0.11 155 / 0.18); }
+::-webkit-scrollbar { width:10px; height:10px; }
+::-webkit-scrollbar-thumb { background:oklch(0.28 0.02 60 / 0.2); border-radius:6px; }
+@media print { .noprint { display:none !important; } }

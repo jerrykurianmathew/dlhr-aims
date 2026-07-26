@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Invoice {{ $invoice->invoice_number }}</title>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', 'Helvetica', Arial, sans-serif;
+            font-size: 14px;
+            color: #333;
+            line-height: 1.4;
+            margin: 0;
+            padding: 20px;
+        }
+        .header {
+            width: 100%;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+        }
+        .header td {
+            vertical-align: top;
+        }
+        .logo {
+            width: 100px;
+            height: auto;
+            margin-top: 5px;
+        }
+        .company-info {
+            padding-left: 15px;
+        }
+        .company-info h1 {
+            margin: 0;
+            font-size: 20px;
+            color: #4a4a4a;
+            white-space: nowrap;
+        }
+        .company-info p {
+            margin: 4px 0 0;
+            font-size: 11px;
+            color: #666;
+        }
+        .invoice-info {
+            text-align: right;
+        }
+        .invoice-info .title {
+            font-size: 24px;
+            font-weight: 300;
+            color: #777;
+            text-transform: uppercase;
+        }
+        .billing-container {
+            width: 100%;
+            margin-bottom: 30px;
+        }
+        .billing-container td {
+            vertical-align: top;
+            width: 50%;
+        }
+        .bill-to h4 {
+            margin: 0 0 8px 0;
+            font-size: 11px;
+            color: #777;
+            text-transform: uppercase;
+        }
+        .items-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 30px;
+        }
+        .items-table th {
+            text-align: left;
+            padding: 10px;
+            border-bottom: 1px solid #4a4a4a;
+            font-size: 12px;
+        }
+        .items-table td {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            font-size: 13px;
+        }
+        .text-right {
+            text-align: right !important;
+        }
+        .text-center {
+            text-align: center !important;
+        }
+        .totals-table {
+            width: 300px;
+            float: right;
+            border-collapse: collapse;
+        }
+        .totals-table td {
+            padding: 6px 12px;
+        }
+        .grand-total {
+            font-weight: bold;
+            font-size: 16px;
+            border-top: 1px solid #eee;
+            border-bottom: 1px solid #eee;
+        }
+        .balance-due {
+            font-weight: bold;
+            background-color: #f5f5f5;
+        }
+        .notes {
+            margin-top: 40px;
+            clear: both;
+            font-size: 12px;
+        }
+        .footer {
+            margin-top: 60px;
+            text-align: center;
+            font-size: 11px;
+            color: #777;
+            border-top: 1px solid #eee;
+            padding-top: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <table class="header">
+        <tr>
+            <td style="width: 15%">
+                @if(file_exists(public_path('images/logo.png')))
+                    <img src="{{ public_path('images/logo.png') }}" class="logo">
+                @endif
+            </td>
+            <td style="width: 55%" class="company-info">
+                <h1>DREAM LAND HILL RESIDENCY</h1>
+                <p>123 Resort Road, Hill Station, Kerala 685565</p>
+                <p>Phone: +91 98765 43210 | GSTIN: 32ABCDE1234F1Z5</p>
+            </td>
+            <td style="width: 30%" class="invoice-info">
+                <div class="title">Invoice</div>
+                <div style="margin-top: 8px;">
+                    <strong>Inv No:</strong> {{ $invoice->invoice_number }}<br>
+                    <strong>Date:</strong> {{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d M Y') }}
+                    @if($invoice->check_in_date)
+                        <br><strong>Check-in:</strong> {{ \Carbon\Carbon::parse($invoice->check_in_date)->format('d M Y') }}
+                    @endif
+                    @if($invoice->check_out_date)
+                        <br><strong>Check-out:</strong> {{ \Carbon\Carbon::parse($invoice->check_out_date)->format('d M Y') }}
+                    @endif
+                </div>
+            </td>
+        </tr>
+    </table>
+
+    <table class="billing-container">
+        <tr>
+            <td class="bill-to">
+                <h4>Billed To:</h4>
+                <strong>{{ $invoice->client->name }}</strong><br>
+                @if($invoice->client->company_name){{ $invoice->client->company_name }}<br>@endif
+                @if($invoice->client->address){!! nl2br(e($invoice->client->address)) !!}<br>@endif
+                @if($invoice->client->phone)Phone: {{ $invoice->client->phone }}<br>@endif
+                @if($invoice->client->email)Email: {{ $invoice->client->email }}@endif
+            </td>
+            <td class="text-right">
+                @if($invoice->client->gst_number)
+                    <h4 style="margin: 0 0 8px 0; font-size: 11px; color: #777; text-transform: uppercase;">Client GSTIN:</h4>
+                    <strong>{{ $invoice->client->gst_number }}</strong>
+                @endif
+            </td>
+        </tr>
+    </table>
+
+    <table class="items-table">
+        <thead>
+            <tr>
+                <th>Description</th>
+                <th class="text-center">Nights</th>
+                <th class="text-right">Rate</th>
+                <th class="text-right">Discount</th>
+                <th class="text-right">Taxable</th>
+                <th class="text-right">GST</th>
+                <th class="text-right">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($invoice->items as $item)
+                <tr>
+                    <td>
+                        <strong>Room {{ $item->room?->room_number ?? 'N/A' }}</strong><br>
+                        <span style="font-size: 11px; color: #666;">{{ $item->room?->room_type ?? 'General' }}</span>
+                    </td>
+                    <td class="text-center">{{ $item->nights }}</td>
+                    <td class="text-right">{{ number_format($item->base_rate, 2) }}</td>
+                    <td class="text-right">
+                        @if($item->discount_value > 0)
+                            @if($item->discount_type == 'percentage')
+                                {{ $item->discount_value }}%
+                            @else
+                                {{ number_format($item->discount_value, 2) }}
+                            @endif
+                        @else
+                            -
+                        @endif
+                    </td>
+                    <td class="text-right">{{ number_format($item->amount, 2) }}</td>
+                    <td class="text-right">
+                        {{ number_format($item->cgst + $item->sgst, 2) }}<br>
+                        <span style="font-size: 10px; color: #666;">{{ $item->gstRate->rate_percentage ?? 0 }}%</span>
+                    </td>
+                    <td class="text-right"><strong>{{ number_format($item->total, 2) }}</strong></td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+
+    <table class="totals-table">
+        <tr>
+            <td style="color: #666;">Total Taxable Value</td>
+            <td class="text-right">{{ number_format($invoice->taxable_amount, 2) }}</td>
+        </tr>
+        <tr>
+            <td style="color: #666;">Total GST Amount</td>
+            <td class="text-right">{{ number_format($invoice->gst_amount, 2) }}</td>
+        </tr>
+        <tr class="grand-total">
+            <td>Grand Total</td>
+            <td class="text-right">{{ number_format($invoice->total_amount, 2) }}</td>
+        </tr>
+        @if($invoice->advance_paid > 0)
+        <tr>
+            <td style="color: #666;">Advance / Amount Paid</td>
+            <td class="text-right">- {{ number_format($invoice->advance_paid, 2) }}</td>
+        </tr>
+        @endif
+
+        <tr class="balance-due">
+            <td>Balance Due</td>
+            <td class="text-right">{{ number_format($invoice->total_amount - $invoice->advance_paid, 2) }}</td>
+        </tr>
+    </table>
+
+    <div style="clear: both;"></div>
+
+    @if($invoice->customer_notes)
+    <div class="notes">
+        <strong>Notes / Terms:</strong><br>
+        <div style="color: #666;">{!! nl2br(e($invoice->customer_notes)) !!}</div>
+    </div>
+    @endif
+
+    <div class="footer">
+        This is a computer-generated invoice and does not require a physical signature.
+    </div>
+
+</body>
+</html>

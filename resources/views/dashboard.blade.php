@@ -1,0 +1,202 @@
+<x-app-layout>
+    <x-slot name="header">
+        <div style="display:flex; flex-direction:column; gap:4px; min-width:0">
+            <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Daily</div>
+            <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Dashboard</h1>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px">
+            <div style="display:flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid var(--border-color); background:var(--bg-card)">
+                <span style="font-size:9.5px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-muted)">FY</span>
+                <span style="font-family:'Source Serif 4',serif; font-size:13.5px; font-variant-numeric:tabular-nums">{{ date('y') }}-{{ date('y', strtotime('+1 year')) }}</span>
+            </div>
+            <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; text-decoration:none" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New invoice</a>
+        </div>
+    </x-slot>
+
+    <div style="display:flex; flex-direction:column; gap:20px" x-data="{ layout: 'A' }">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap">
+            <div style="display:flex; align-items:baseline; gap:10px">
+                <span style="font-size:12.5px; color:var(--text-muted)">Position as on</span>
+                <span style="font-family:'Source Serif 4',serif; font-size:14px; font-variant-numeric:tabular-nums">{{ date('d/m/Y') }}</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px">
+                <span style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Layout</span>
+                <div style="display:flex; border:1px solid oklch(0.28 0.02 60 / 0.18)">
+                    <div @click="layout = 'A'" style="position:relative; padding:5px 13px; cursor:pointer; font-size:11.5px; font-weight:500">
+                        <div x-show="layout === 'A'" style="position:absolute; inset:0; background:var(--text-main)"></div>
+                        <span :style="layout === 'A' ? 'position:relative; color:var(--bg-card)' : 'position:relative'">A · Overview</span>
+                    </div>
+                    <div @click="layout = 'B'" style="position:relative; padding:5px 13px; cursor:pointer; font-size:11.5px; font-weight:500; border-left:1px solid oklch(0.28 0.02 60 / 0.18)">
+                        <div x-show="layout === 'B'" style="position:absolute; inset:0; background:var(--text-main)"></div>
+                        <span :style="layout === 'B' ? 'position:relative; color:var(--bg-card)' : 'position:relative'">B · Day book</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard A -->
+        <div x-show="layout === 'A'" style="display:flex; flex-direction:column; gap:20px">
+            <div style="display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border:1px solid var(--border-color); background:var(--bg-card)">
+                <div style="padding:16px 18px 15px; display:flex; flex-direction:column; gap:9px">
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Monthly Income</div>
+                    <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.4 0.1 140)">
+                        ₹{{ number_format($monthlyIncome, 2) }}
+                    </div>
+                </div>
+                
+                <div style="padding:16px 18px 15px; border-left:1px solid var(--border-color); display:flex; flex-direction:column; gap:9px">
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Monthly Expenses</div>
+                    <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.5 0.15 20)">
+                        ₹{{ number_format($monthlyExpenses, 2) }}
+                    </div>
+                </div>
+                
+                <div style="padding:16px 18px 15px; border-left:1px solid var(--border-color); display:flex; flex-direction:column; gap:9px">
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Room Occupancy</div>
+                    <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.5 0.15 250)">
+                        {{ number_format($occupancyRate, 1) }}%
+                    </div>
+                    <div style="font-size:11px; color:var(--text-muted)">{{ $occupiedRooms }} / {{ $totalRooms }} Rooms</div>
+                </div>
+                
+                <div style="padding:16px 18px 15px; border-left:1px solid var(--border-color); display:flex; flex-direction:column; gap:9px">
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Total Clients</div>
+                    <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:var(--text-main)">
+                        {{ $totalClients }}
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); gap:20px">
+                <div style="display:flex; flex-direction:column; gap:20px">
+                    <!-- Recent Invoices -->
+                    <div style="border:1px solid var(--border-color); background:var(--bg-card); display:flex; flex-direction:column">
+                        <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; align-items:baseline; justify-content:space-between">
+                            <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Recent Invoices</div>
+                            <a href="{{ route('invoices.index') }}" style="font-size:12px; color:var(--text-muted); text-decoration:none">View all &rarr;</a>
+                        </div>
+                        <div>
+                            @if($recentInvoices->count() > 0)
+                                <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+                                    <thead>
+                                        <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
+                                            <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Invoice #</th>
+                                            <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Client</th>
+                                            <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($recentInvoices as $invoice)
+                                            <tr style="border-bottom:1px solid var(--border-color)">
+                                                <td style="padding:12px 18px"><a href="{{ route('invoices.show', $invoice) }}" style="color:var(--text-main); font-weight:500">{{ $invoice->invoice_number }}</a></td>
+                                                <td style="padding:12px 18px; color:var(--text-muted)">{{ $invoice->client->name }}</td>
+                                                <td style="padding:12px 18px; font-family:'IBM Plex Mono',monospace; font-weight:500">₹{{ number_format($invoice->total_amount, 2) }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            @else
+                                <div style="padding: 40px; text-align:center; color:var(--text-muted); font-size:13px">No recent invoices.</div>
+                            @endif
+                        </div>
+                    </div>
+                    
+                    <!-- Upcoming Bookings -->
+                    <div style="border:1px solid var(--border-color); background:var(--bg-card); display:flex; flex-direction:column">
+                        <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; align-items:baseline; justify-content:space-between">
+                            <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Upcoming Bookings</div>
+                            <a href="{{ route('advances.index') }}" style="font-size:12px; color:var(--text-muted); text-decoration:none">View all &rarr;</a>
+                        </div>
+                        <div>
+                            @if($upcomingBookings->count() > 0)
+                                <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+                                    <thead>
+                                        <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
+                                            <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Date</th>
+                                            <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Room</th>
+                                            <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Customer</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($upcomingBookings as $booking)
+                                            <tr style="border-bottom:1px solid var(--border-color)">
+                                                <td style="padding:12px 18px; font-weight:500">{{ \Carbon\Carbon::parse($booking->booking_date)->format('d M Y') }}</td>
+                                                <td style="padding:12px 18px; color:var(--text-muted)">{{ $booking->room->room_number ?? 'N/A' }}</td>
+                                                <td style="padding:12px 18px; color:var(--text-muted)">
+                                                    <div style="display:flex; align-items:center; gap:8px">
+                                                        <span>{{ $booking->customer_name }}</span>
+                                                        @if($booking->is_consumed)
+                                                            <span style="padding:2px 6px; border-radius:10px; background:#e8f5e9; color:#2e7d32; font-size:9px; font-weight:600; text-transform:uppercase">Consumed</span>
+                                                        @else
+                                                            <span style="padding:2px 6px; border-radius:10px; background:#e3f2fd; color:#1565c0; font-size:9px; font-weight:600; text-transform:uppercase">Active</span>
+                                                        @endif
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            @else
+                                <div style="padding: 40px; text-align:center; color:var(--text-muted); font-size:13px">No upcoming bookings.</div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Actions / Snapshot -->
+                <div style="border:1px solid var(--border-color); background:var(--bg-card); display:flex; flex-direction:column">
+                    <div style="padding:14px 18px; border-bottom:1px solid var(--border-color);">
+                        <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Quick Actions</div>
+                    </div>
+                    <div style="padding:18px; display:flex; flex-direction:column; gap:10px">
+                        <a href="{{ route('expenses.create') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                            <span style="font-weight:500; font-size:13px">Record Expense</span>
+                            <span style="color:var(--text-muted)">&rarr;</span>
+                        </a>
+                        <a href="{{ route('advances.create') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                            <span style="font-weight:500; font-size:13px">Record Advance</span>
+                            <span style="color:var(--text-muted)">&rarr;</span>
+                        </a>
+                        <a href="{{ route('rooms.create') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                            <span style="font-weight:500; font-size:13px">Add Room</span>
+                            <span style="color:var(--text-muted)">&rarr;</span>
+                        </a>
+                        <a href="{{ route('reports.index') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                            <span style="font-weight:500; font-size:13px">View Reports</span>
+                            <span style="color:var(--text-muted)">&rarr;</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard B -->
+        <div x-show="layout === 'B'" style="display:grid; grid-template-columns:minmax(0,1fr) 288px; gap:20px; align-items:start" style="display:none">
+            <div style="border:1px solid var(--border-color); background:var(--bg-card)">
+                <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; align-items:baseline; justify-content:space-between">
+                    <div style="display:flex; flex-direction:column; gap:3px">
+                        <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Day book</div>
+                        <div style="font-size:11.5px; color:var(--text-muted)">Running cash position, newest first</div>
+                    </div>
+                    <div style="display:flex; align-items:baseline; gap:8px">
+                        <span style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Closing</span>
+                        <span style="font-family:'Source Serif 4',serif; font-size:20px; font-weight:600; font-variant-numeric:tabular-nums">0.00</span>
+                    </div>
+                </div>
+                <!-- Day book table placeholder -->
+                <div style="padding: 40px; text-align:center; color:var(--text-muted); font-size:13px">Daybook data currently not wired.</div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:14px">
+                @foreach (['Today' => 0, 'This week' => 0, 'This month' => $monthlyIncome - $monthlyExpenses, 'This year' => 0] as $label => $val)
+                    <div style="border:1px solid var(--border-color); background:var(--bg-card); padding:13px 15px; display:flex; flex-direction:column; gap:8px">
+                        <div style="display:flex; align-items:center; justify-content:space-between">
+                            <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">{{ $label }} (Net)</div>
+                        </div>
+                        <div style="font-family:'Source Serif 4',serif; font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.015em; line-height:1">₹{{ number_format($val, 2) }}</div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </div>
+</x-app-layout>

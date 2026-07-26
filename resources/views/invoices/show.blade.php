@@ -1,0 +1,198 @@
+<x-app-layout>
+    <style>
+        .print-only { display: none; }
+        @media print {
+            .print-only { display: table-row !important; }
+        }
+    </style>
+    <x-slot name="header">
+        <div style="display:flex; flex-direction:column; gap:4px; min-width:0" class="noprint">
+            <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">
+                <a href="{{ route('invoices.index') }}">Invoices</a> / View
+            </div>
+            <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Invoice {{ $invoice->invoice_number }}</h1>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px" class="noprint">
+            <a href="{{ route('invoices.download', $invoice) }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">Download PDF</a>
+            <button onclick="window.print()" style="padding:8px 14px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--bg-button-hover)'" onmouseout="this.style.background='var(--bg-button)'">Print</button>
+            <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" onsubmit="return confirm('Delete this invoice?');" style="display:inline">
+                @csrf @method('DELETE')
+                <button type="submit" style="padding:8px 14px; background:transparent; color:oklch(0.6 0.15 20); border:1px solid oklch(0.6 0.15 20 / 0.3); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px">Delete</button>
+            </form>
+        </div>
+    </x-slot>
+
+    <div style="max-width:800px; margin:0 auto; background:var(--bg-card); padding:40px; box-shadow:0 1px 3px rgba(0,0,0,0.1)">
+        
+        <!-- Header -->
+        <div style="display:flex; justify-content:space-between; border-bottom:2px solid var(--border-color); padding-bottom:20px; margin-bottom:30px">
+            <div style="display:flex; gap:20px; align-items:center">
+                @php $logo = \App\Models\Setting::get('property_logo', 'images/logo.png'); @endphp
+                <img src="{{ asset($logo) }}" alt="Logo" style="height:85px; max-width:220px; object-fit:contain" class="theme-logo noprint">
+                <!-- Fallback for print (so it doesn't get inverted when printing in dark mode) -->
+                <img src="{{ asset($logo) }}" alt="Logo" style="height:85px; max-width:220px; object-fit:contain; display:none" class="print-only">
+                <div style="display:flex; flex-direction:column; gap:4px">
+                    <h2 style="margin:0; font-family:'Source Serif 4',serif; font-size:24px; font-weight:700">{{ \App\Models\Setting::get('property_name', 'Dream Land Hill Resort') }}</h2>
+                    @php $address = \App\Models\Setting::get('property_address'); @endphp
+                    @if($address)
+                        <div style="font-size:12px; color:var(--text-muted); line-height:1.4; white-space:pre-line">{{ $address }}</div>
+                    @else
+                        <div style="font-size:12px; color:var(--text-muted); line-height:1.4">Munnar, Kerala</div>
+                    @endif
+                    @php 
+                        $phone = \App\Models\Setting::get('property_phone');
+                        $email = \App\Models\Setting::get('property_email');
+                    @endphp
+                    @if($phone || $email)
+                        <div style="font-size:12px; color:var(--text-muted); line-height:1.4">
+                            @if($phone)Phone: {{ $phone }}@endif
+                            @if($phone && $email) | @endif
+                            @if($email)Email: {{ $email }}@endif
+                        </div>
+                    @endif
+                    @php $gst = \App\Models\Setting::get('property_gst'); @endphp
+                    @if($gst)
+                        <div style="font-size:12px; font-weight:600; margin-top:2px">GSTIN: {{ $gst }}</div>
+                    @endif
+                </div>
+            </div>
+            <div style="text-align:right">
+                <div style="font-size:24px; font-weight:300; letter-spacing:0.05em; color:var(--text-muted); text-transform:uppercase">Invoice</div>
+                <div style="margin-top:8px; display:flex; flex-direction:column; gap:4px; font-size:13px">
+                    <div><strong>Inv No:</strong> {{ $invoice->invoice_number }}</div>
+                    <div><strong>Date:</strong> {{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d M Y') }}</div>
+                    @if($invoice->check_in_date)
+                        <div><strong>Check-in:</strong> {{ \Carbon\Carbon::parse($invoice->check_in_date)->format('d M Y') }}</div>
+                    @endif
+                    @if($invoice->check_out_date)
+                        <div><strong>Check-out:</strong> {{ \Carbon\Carbon::parse($invoice->check_out_date)->format('d M Y') }}</div>
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        <!-- Client Info -->
+        <div style="display:flex; justify-content:space-between; margin-bottom:30px; font-size:14px">
+            <div style="flex:1">
+                <div style="font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; letter-spacing:0.05em">Billed To:</div>
+                <div style="font-weight:600; font-size:15px; margin-bottom:4px">{{ $invoice->client->name }}</div>
+                @if($invoice->client->company_name)<div>{{ $invoice->client->company_name }}</div>@endif
+                @if($invoice->client->address)<div style="white-space:pre-wrap; color:var(--text-muted)">{{ $invoice->client->address }}</div>@endif
+                @if($invoice->client->phone)<div>Phone: {{ $invoice->client->phone }}</div>@endif
+                @if($invoice->client->email)<div>Email: {{ $invoice->client->email }}</div>@endif
+            </div>
+            <div style="flex:1; text-align:right">
+                @if($invoice->client->gst_number)
+                    <div style="font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; letter-spacing:0.05em">Client GSTIN:</div>
+                    <div style="font-family:'IBM Plex Mono',monospace; font-weight:500">{{ $invoice->client->gst_number }}</div>
+                @endif
+            </div>
+        </div>
+
+        <!-- Items Table -->
+        <table style="width:100%; border-collapse:collapse; margin-bottom:30px; font-size:13.5px">
+            <thead>
+                <tr style="border-bottom:1px solid var(--text-main)">
+                    <th style="padding:10px 12px; text-align:left; font-weight:600">Description</th>
+                    <th style="padding:10px 12px; text-align:center; font-weight:600">Nights</th>
+                    <th style="padding:10px 12px; text-align:right; font-weight:600">Rate</th>
+                    <th style="padding:10px 12px; text-align:right; font-weight:600">Discount</th>
+                    <th style="padding:10px 12px; text-align:right; font-weight:600">Taxable</th>
+                    <th style="padding:10px 12px; text-align:right; font-weight:600">GST</th>
+                    <th style="padding:10px 12px; text-align:right; font-weight:600">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($invoice->items as $item)
+                    <tr style="border-bottom:1px solid var(--border-color)">
+                        <td style="padding:12px">
+                            <div style="font-weight:500">Room {{ $item->room?->room_number ?? 'N/A' }}</div>
+                            <div style="font-size:12px; color:var(--text-muted)">{{ $item->room?->room_type ?? 'General' }}</div>
+                        </td>
+                        <td style="padding:12px; text-align:center">{{ $item->nights }}</td>
+                        <td style="padding:12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($item->base_rate, 2) }}</td>
+                        <td style="padding:12px; text-align:right; font-variant-numeric:tabular-nums">
+                            @if($item->discount_value > 0)
+                                @if($item->discount_type == 'percentage')
+                                    {{ $item->discount_value }}%
+                                @else
+                                    ₹{{ number_format($item->discount_value, 2) }}
+                                @endif
+                            @else
+                                -
+                            @endif
+                        </td>
+                        <td style="padding:12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($item->amount, 2) }}</td>
+                        <td style="padding:12px; text-align:right">
+                            <div style="font-variant-numeric:tabular-nums">₹{{ number_format($item->cgst + $item->sgst, 2) }}</div>
+                            <div style="font-size:11px; color:var(--text-muted)">{{ $item->gstRate->rate_percentage ?? 0 }}%</div>
+                        </td>
+                        <td style="padding:12px; text-align:right; font-variant-numeric:tabular-nums; font-weight:500">₹{{ number_format($item->total, 2) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+
+        <!-- Totals -->
+        <div style="display:flex; justify-content:flex-end">
+            <table style="width:300px; border-collapse:collapse; font-size:14px">
+                <tr>
+                    <td style="padding:6px 12px; color:var(--text-muted)">Total Taxable Value</td>
+                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->taxable_amount, 2) }}</td>
+                </tr>
+                <tr>
+                    <td style="padding:6px 12px; color:var(--text-muted)">Total GST Amount</td>
+                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->gst_amount, 2) }}</td>
+                </tr>
+                <tr style="border-top:1px solid var(--border-color); border-bottom:1px solid var(--border-color)">
+                    <td style="padding:10px 12px; font-weight:600; font-size:16px">Grand Total</td>
+                    <td style="padding:10px 12px; text-align:right; font-weight:600; font-size:16px; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->total_amount, 2) }}</td>
+                </tr>
+                @if($invoice->advance_paid > 0)
+                <tr>
+                    <td style="padding:6px 12px; color:var(--text-muted)">Advance / Amount Paid</td>
+                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">- ₹{{ number_format($invoice->advance_paid, 2) }}</td>
+                </tr>
+                @endif
+
+                <tr class="print-only" style="background:var(--hover-bg)">
+                    <td style="padding:10px 12px; font-weight:600; color:var(--text-main)">Balance Due</td>
+                    <td style="padding:10px 12px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->total_amount - $invoice->advance_paid, 2) }}</td>
+                </tr>
+
+                @if($invoice->split_payment_amount > 0)
+                <tr class="noprint">
+                    <td style="padding:6px 12px; color:var(--text-muted)">
+                        Split Payment @if($invoice->split_payment_method_id) ({{ \App\Models\Account::find($invoice->split_payment_method_id)->name ?? '' }}) @endif
+                    </td>
+                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">- ₹{{ number_format($invoice->split_payment_amount, 2) }}</td>
+                </tr>
+                @endif
+                @if($invoice->payment_amount > 0)
+                <tr class="noprint">
+                    <td style="padding:6px 12px; color:var(--text-muted)">
+                        Payment @if($invoice->payment_method_id) ({{ \App\Models\Account::find($invoice->payment_method_id)->name ?? '' }}) @endif
+                    </td>
+                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">- ₹{{ number_format($invoice->payment_amount, 2) }}</td>
+                </tr>
+                @endif
+
+                <tr class="noprint" style="background:var(--hover-bg)">
+                    <td style="padding:10px 12px; font-weight:600; color:var(--text-main)">Balance Due (After Payments)</td>
+                    <td style="padding:10px 12px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->balance_due, 2) }}</td>
+                </tr>
+            </table>
+        </div>
+
+        @if($invoice->customer_notes)
+        <div style="margin-top:40px; font-size:13px">
+            <div style="font-weight:600; margin-bottom:4px">Notes / Terms:</div>
+            <div style="color:var(--text-muted); white-space:pre-wrap">{{ $invoice->customer_notes }}</div>
+        </div>
+        @endif
+
+        <div style="margin-top:60px; text-align:center; font-size:12px; color:var(--text-muted); border-top:1px solid var(--border-color); padding-top:20px">
+            This is a computer-generated invoice and does not require a physical signature.
+        </div>
+    </div>
+</x-app-layout>

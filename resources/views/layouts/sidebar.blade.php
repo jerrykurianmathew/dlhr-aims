@@ -1,0 +1,109 @@
+<aside style="border-right:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; flex-direction:column; position:sticky; top:0; height:100vh">
+    <div style="padding:22px 20px 18px; border-bottom:1px solid var(--border-color)">
+        <div style="display:flex; align-items:center; gap:10px">
+            @php $logo = \App\Models\Setting::get('property_logo'); @endphp
+            @if($logo)
+                <img src="{{ asset($logo) }}" alt="Logo" style="height:32px; object-fit:contain" class="theme-logo">
+            @else
+                <img src="{{ asset('images/logo.png') }}" alt="Logo" style="height:32px; object-fit:contain" class="theme-logo">
+            @endif
+            <div style="display:flex; flex-direction:column; gap:1px">
+                <div style="font-family:'Source Serif 4',serif; font-size:15px; font-weight:600; line-height:1.1; letter-spacing:-0.01em">{{ \App\Models\Setting::get('property_name', config('app.name')) }}</div>
+                <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Accounts &amp; Invoicing</div>
+            </div>
+        </div>
+    </div>
+
+    <nav style="display:flex; flex-direction:column; padding:12px 10px; gap:1px; flex:1; overflow-y:auto">
+        <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted); padding:8px 10px 6px">Daily</div>
+
+        <a href="{{ route('dashboard') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('dashboard'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; box-shadow:0 1px 0 var(--border-light)"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Dashboard</span>
+        </a>
+
+        <a href="{{ route('invoices.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('invoices.*'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Invoices</span>
+        </a>
+
+        <a href="{{ route('expenses.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('expenses.*'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Expenses</span>
+        </a>
+
+        <a href="{{ route('advances.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('advances.*'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Advances &amp; Bookings</span>
+        </a>
+
+        <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted); padding:16px 10px 6px">Records</div>
+
+        <a href="{{ route('clients.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('clients.*'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Clients</span>
+        </a>
+
+        <a href="{{ route('rooms.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('rooms.*'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Rooms</span>
+        </a>
+
+        <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted); padding:16px 10px 6px">Review</div>
+
+        <a href="{{ route('reports.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('reports.*'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Reports</span>
+        </a>
+
+        <a href="{{ route('settings.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('settings.*'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Masters &amp; Profile</span>
+        </a>
+    </nav>
+
+    <div style="padding:14px 20px; border-top:1px solid var(--border-color); display:flex; flex-direction:column; gap:6px">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px">
+            <form method="POST" action="{{ route('logout') }}" style="margin:0">
+                @csrf
+                <button type="submit" style="font-size:11px; cursor:pointer; color:var(--text-muted); background:transparent; border:none; padding:0; text-align:left; font-weight:500">Log out</button>
+            </form>
+            <button onclick="toggleTheme()" style="font-size:11px; cursor:pointer; color:var(--accent); background:transparent; border:none; padding:4px 8px; border:1px solid var(--border-color); border-radius:4px; font-weight:500" title="Toggle Dark/Light Mode">
+                Theme
+            </button>
+        </div>
+        
+        <script>
+            function toggleTheme() {
+                const current = document.documentElement.getAttribute('data-theme');
+                const next = current === 'dark' ? 'light' : 'dark';
+                document.documentElement.setAttribute('data-theme', next);
+                localStorage.setItem('theme', next);
+            }
+        </script>
+    </div>
+</aside>
