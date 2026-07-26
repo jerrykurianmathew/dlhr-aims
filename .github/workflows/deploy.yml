@@ -60,6 +60,8 @@ jobs:
         run: |
           echo "Uploading deploy.zip..."
           curl -T ftp_upload/deploy.zip ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/deploy.zip --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
+          echo "Uploading .htaccess to fix redirects..."
+          curl -T .htaccess ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/.htaccess --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
           echo "Uploading unzip.php..."
           curl -T ftp_upload/unzip.php ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/unzip.php --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
 
