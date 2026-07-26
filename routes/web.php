@@ -7,37 +7,6 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-Route::get('/setup-rooms', function () {
-    $rooms = [
-        ['room_type' => 'Dorm Room', 'room_number' => '116', 'base_rate' => 3429.00],
-        ['room_type' => 'Dorm Room', 'room_number' => '115', 'base_rate' => 2286.00],
-        ['room_type' => 'Dorm Room', 'room_number' => '109', 'base_rate' => 2857.00],
-        ['room_type' => 'Sunshine Room', 'room_number' => '114', 'base_rate' => 2381.00],
-        ['room_type' => 'Royal Family Cottage', 'room_number' => '101', 'base_rate' => 4286.00],
-        ['room_type' => 'Royal Cottage', 'room_number' => '103', 'base_rate' => 3333.00],
-        ['room_type' => 'Royal Cottage', 'room_number' => '102', 'base_rate' => 3333.00],
-        ['room_type' => 'Royal Family Chambers', 'room_number' => '112', 'base_rate' => 2095.00],
-        ['room_type' => 'Royal Family Chambers', 'room_number' => '111', 'base_rate' => 2095.00],
-        ['room_type' => 'Royal Family Chambers', 'room_number' => '110', 'base_rate' => 2095.00],
-        ['room_type' => 'Royal Family Chambers', 'room_number' => '104', 'base_rate' => 2095.00],
-        ['room_type' => 'Royal Chambers', 'room_number' => '108', 'base_rate' => 1524.00],
-        ['room_type' => 'Royal Chambers', 'room_number' => '107', 'base_rate' => 1524.00],
-        ['room_type' => 'Royal Chambers', 'room_number' => '106', 'base_rate' => 1524.00],
-        ['room_type' => 'Royal Chambers', 'room_number' => '105', 'base_rate' => 1524.00],
-    ];
-
-    foreach ($rooms as $room) {
-        \App\Models\Room::updateOrCreate(
-            ['room_number' => $room['room_number']],
-            [
-                'room_type' => $room['room_type'],
-                'base_rate' => $room['base_rate'],
-                'status' => 'available'
-            ]
-        );
-    }
-    return "Rooms imported successfully! You can now delete this route.";
-});
 
 Route::get('/dashboard', [App\Http\Controllers\DashboardController::class, 'index'])->middleware(['auth', 'verified'])->name('dashboard');
 
