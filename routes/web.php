@@ -7,6 +7,16 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
+// Temporary route to migrate and seed the database on Bluehost
+Route::get('/setup-database', function() {
+    try {
+        \Illuminate\Support\Facades\Artisan::call('migrate:fresh', ['--force' => true, '--seed' => true]);
+        return 'Database Migrated and Seeded successfully! You can now log in with admin@dlhr.com / password';
+    } catch (\Exception $e) {
+        return 'Error: ' . $e->getMessage();
+    }
+});
+
 Route::get('/dashboard', [App\Http\Controllers\DashboardController::class, 'index'])->middleware(['auth', 'verified'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
