@@ -6,10 +6,17 @@
         </div>
     </x-slot>
 
-    <div style="display:flex; flex-direction:column; gap:24px; max-width:800px">
+    <div x-data="{ tab: 'property' }" style="display:flex; flex-direction:column; gap:24px; max-width:900px">
         
+        <!-- Tabs Navigation -->
+        <div style="display:flex; gap:16px; border-bottom:1px solid var(--border-color);">
+            <button type="button" @click="tab = 'property'" :style="tab === 'property' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:12px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:14px; transition:all 0.2s; margin-bottom:-1px">Property Details</button>
+            <button type="button" @click="tab = 'admin'" :style="tab === 'admin' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:12px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:14px; transition:all 0.2s; margin-bottom:-1px">Admin Profile</button>
+            <button type="button" @click="tab = 'financial'" :style="tab === 'financial' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:12px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:14px; transition:all 0.2s; margin-bottom:-1px">Financial Settings</button>
+        </div>
+
         <!-- Property Settings -->
-        <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
+        <div x-show="tab === 'property'" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
             <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
                 <h2 style="margin:0; font-size:15px; font-weight:600">Property Details</h2>
             </div>
@@ -56,7 +63,7 @@
         </div>
 
         <!-- Profile Settings -->
-        <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
+        <div x-show="tab === 'admin'" style="display:none; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
             <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
                 <h2 style="margin:0; font-size:15px; font-weight:600">Admin Profile</h2>
             </div>
@@ -86,7 +93,7 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div x-show="tab === 'financial'" style="display:none;" class="grid grid-cols-1 md:grid-cols-3 gap-5">
             <!-- GST Rates Master -->
             <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
                 <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
