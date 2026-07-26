@@ -11,16 +11,16 @@
         </button>
     </div>
     <div style="padding:22px 20px 18px; border-bottom:1px solid var(--border-color)">
-        <div style="display:flex; align-items:center; gap:10px">
+        <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:12px">
             @php $logo = \App\Models\Setting::get('property_logo'); @endphp
             @if($logo)
-                <img src="{{ asset($logo) }}" alt="Logo" style="max-height:56px; max-width:100%; object-fit:contain" class="theme-logo">
+                <img src="{{ asset($logo) }}" alt="Logo" style="max-height:64px; max-width:100%; object-fit:contain" class="theme-logo">
             @else
-                <img src="{{ asset('images/logo.png') }}" alt="Logo" style="max-height:56px; max-width:100%; object-fit:contain" class="theme-logo">
+                <img src="{{ asset('images/logo.png') }}" alt="Logo" style="max-height:64px; max-width:100%; object-fit:contain" class="theme-logo">
             @endif
-            <div style="display:flex; flex-direction:column; gap:1px">
-                <div style="font-family:'Source Serif 4',serif; font-size:15px; font-weight:600; line-height:1.1; letter-spacing:-0.01em">{{ \App\Models\Setting::get('property_name', config('app.name')) }}</div>
-                <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Accounts &amp; Invoicing</div>
+            <div style="display:flex; flex-direction:column; gap:4px; width:100%">
+                <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:700; line-height:1.2; letter-spacing:-0.01em">{{ \App\Models\Setting::get('property_name', config('app.name')) }}</div>
+                <div style="font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Accounts &amp; Invoicing</div>
             </div>
         </div>
     </div>
