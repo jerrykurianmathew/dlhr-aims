@@ -12,13 +12,13 @@
         <form action="{{ route('invoices.store') }}" method="POST" id="invoiceForm" style="display:flex; flex-direction:column; gap:24px">
             @csrf
 
-            <div style="display:flex; gap:20px">
+            <div class="flex flex-col lg:flex-row gap-5">
                 <!-- Left Column: Primary Details -->
                 <div style="flex:2; display:flex; flex-direction:column; gap:20px">
                     <div style="border:1px solid var(--border-color); background:var(--bg-card); padding:24px; display:flex; flex-direction:column; gap:16px">
                         <div style="font-size:14px; font-weight:600; border-bottom:1px solid var(--border-color); padding-bottom:8px; margin-bottom:8px">Billing Details</div>
                         
-                        <div style="display:flex; gap:16px">
+                        <div class="flex flex-col md:flex-row gap-4">
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                                 <label style="font-size:12px; font-weight:500">Invoice Number</label>
                                 <input type="text" name="invoice_number" value="{{ $invoiceNumber }}" readonly style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:oklch(0.95 0 0); color:oklch(0.5 0 0)">
@@ -29,7 +29,7 @@
                             </div>
                         </div>
 
-                        <div style="display:flex; gap:16px">
+                        <div class="flex flex-col md:flex-row gap-4">
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                                 <label style="font-size:12px; font-weight:500">Check-in Date</label>
                                 <input type="date" name="check_in_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
@@ -62,42 +62,44 @@
                                 <div style="display:flex; flex-direction:column; gap:12px; padding:16px; border:1px dashed oklch(0.28 0.02 60 / 0.3); border-radius:4px; position:relative">
                                     <button type="button" @click="removeItem(index)" style="position:absolute; top:12px; right:12px; background:transparent; border:none; color:oklch(0.6 0.15 20); font-size:18px; cursor:pointer; line-height:1" title="Remove">&times;</button>
                                     
-                                    <div style="display:flex; gap:12px; align-items:flex-end">
-                                        <div style="display:flex; flex-direction:column; gap:4px; flex:2">
+                                    <div class="flex flex-col md:flex-row gap-3 md:items-end w-full">
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Room *</label>
-                                            <select x-model="item.room_id" :name="'items['+index+'][room_id]'" @change="updateBaseRate(index, $event.target.value)" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)">
+                                            <select x-model="item.room_id" :name="'items['+index+'][room_id]'" @change="updateBaseRate(index, $event.target.value)" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0); width:100%">
                                                 <option value="">Select room</option>
                                                 @foreach($rooms as $room)
                                                     <option value="{{ $room->id }}" data-rate="{{ $room->base_rate }}">Room {{ $room->room_number }} ({{ $room->room_type }})</option>
                                                 @endforeach
                                             </select>
                                         </div>
-                                        <div style="display:flex; flex-direction:column; gap:4px; width:70px">
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Nights *</label>
-                                            <input type="number" min="1" x-model="item.nights" :name="'items['+index+'][nights]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)">
+                                            <input type="number" min="1" x-model="item.nights" :name="'items['+index+'][nights]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0); width:100%">
                                         </div>
-                                        <div style="display:flex; flex-direction:column; gap:4px; width:100px">
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Rate (₹) *</label>
-                                            <input type="number" step="0.01" min="0" x-model="item.base_rate" :name="'items['+index+'][base_rate]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)">
+                                            <input type="number" step="0.01" min="0" x-model="item.base_rate" :name="'items['+index+'][base_rate]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0); width:100%">
                                         </div>
                                     </div>
 
-                                    <div style="display:flex; gap:12px; align-items:flex-end">
+                                    <div class="flex flex-col md:flex-row gap-3 md:items-end w-full">
                                         <div style="display:flex; flex-direction:column; gap:4px; flex:1">
+                                    <div class="flex flex-col md:flex-row gap-3 w-full">
+                                        <div class="flex flex-col gap-1 flex-1">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Discount Type</label>
-                                            <select x-model="item.discount_type" :name="'items['+index+'][discount_type]'" @change="calculateTotals()" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)">
+                                            <select x-model="item.discount_type" :name="'items['+index+'][discount_type]'" @change="calculateTotals()" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0); width:100%">
                                                 <option value="">None</option>
                                                 <option value="percentage">Percentage (%)</option>
                                                 <option value="fixed">Fixed Amount (₹)</option>
                                             </select>
                                         </div>
-                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1">
+                                        <div class="flex flex-col gap-1 flex-1">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Discount Value</label>
-                                            <input type="number" step="0.01" min="0" x-model="item.discount_value" :name="'items['+index+'][discount_value]'" @input="calculateTotals()" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)" :disabled="!item.discount_type">
+                                            <input type="number" step="0.01" min="0" x-model="item.discount_value" :name="'items['+index+'][discount_value]'" @input="calculateTotals()" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0); width:100%" :disabled="!item.discount_type">
                                         </div>
-                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1.5">
+                                        <div class="flex flex-col gap-1 flex-1">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">GST Rate *</label>
-                                            <select x-model="item.gst_rate_id" :name="'items['+index+'][gst_rate_id]'" @change="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0)">
+                                            <select x-model="item.gst_rate_id" :name="'items['+index+'][gst_rate_id]'" @change="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:oklch(1 0 0); width:100%">
                                                 @foreach($gstRates as $rate)
                                                     <option value="{{ $rate->id }}" data-percent="{{ $rate->rate_percentage }}">{{ $rate->name }} ({{ $rate->rate_percentage }}%)</option>
                                                 @endforeach

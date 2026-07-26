@@ -36,22 +36,22 @@
 
         <!-- Dashboard A -->
         <div x-show="layout === 'A'" style="display:flex; flex-direction:column; gap:20px">
-            <div style="display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border:1px solid var(--border-color); background:var(--bg-card)">
-                <div style="padding:16px 18px 15px; display:flex; flex-direction:column; gap:9px">
+            <div class="grid grid-cols-2 lg:grid-cols-4 border border-[var(--border-color)] bg-[var(--bg-card)] *:p-4 *:flex *:flex-col *:gap-2">
+                <div>
                     <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Monthly Income</div>
                     <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.4 0.1 140)">
                         ₹{{ number_format($monthlyIncome, 2) }}
                     </div>
                 </div>
                 
-                <div style="padding:16px 18px 15px; border-left:1px solid var(--border-color); display:flex; flex-direction:column; gap:9px">
+                <div class="border-l border-[var(--border-color)]">
                     <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Monthly Expenses</div>
                     <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.5 0.15 20)">
                         ₹{{ number_format($monthlyExpenses, 2) }}
                     </div>
                 </div>
                 
-                <div style="padding:16px 18px 15px; border-left:1px solid var(--border-color); display:flex; flex-direction:column; gap:9px">
+                <div class="border-t lg:border-t-0 lg:border-l border-[var(--border-color)]">
                     <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Room Occupancy</div>
                     <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.5 0.15 250)">
                         {{ number_format($occupancyRate, 1) }}%
@@ -59,7 +59,7 @@
                     <div style="font-size:11px; color:var(--text-muted)">{{ $occupiedRooms }} / {{ $totalRooms }} Rooms</div>
                 </div>
                 
-                <div style="padding:16px 18px 15px; border-left:1px solid var(--border-color); display:flex; flex-direction:column; gap:9px">
+                <div class="border-t border-l lg:border-t-0 border-[var(--border-color)]">
                     <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Total Clients</div>
                     <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:var(--text-main)">
                         {{ $totalClients }}
@@ -67,7 +67,7 @@
                 </div>
             </div>
 
-            <div style="display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr); gap:20px">
+            <div class="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5">
                 <div style="display:flex; flex-direction:column; gap:20px">
                     <!-- Recent Invoices -->
                     <div style="border:1px solid var(--border-color); background:var(--bg-card); display:flex; flex-direction:column">
@@ -75,9 +75,9 @@
                             <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Recent Invoices</div>
                             <a href="{{ route('invoices.index') }}" style="font-size:12px; color:var(--text-muted); text-decoration:none">View all &rarr;</a>
                         </div>
-                        <div>
+                        <div class="overflow-x-auto">
                             @if($recentInvoices->count() > 0)
-                                <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+                                <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px; min-width: 400px;">
                                     <thead>
                                         <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
                                             <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Invoice #</th>
@@ -107,9 +107,9 @@
                             <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Upcoming Bookings</div>
                             <a href="{{ route('advances.index') }}" style="font-size:12px; color:var(--text-muted); text-decoration:none">View all &rarr;</a>
                         </div>
-                        <div>
+                        <div class="overflow-x-auto">
                             @if($upcomingBookings->count() > 0)
-                                <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+                                <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px; min-width: 400px;">
                                     <thead>
                                         <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
                                             <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Date</th>
@@ -171,7 +171,7 @@
         </div>
 
         <!-- Dashboard B -->
-        <div x-show="layout === 'B'" style="display:grid; grid-template-columns:minmax(0,1fr) 288px; gap:20px; align-items:start" style="display:none">
+        <div x-show="layout === 'B'" class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_288px] gap-5 items-start" style="display:none">
             <div style="border:1px solid var(--border-color); background:var(--bg-card)">
                 <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; align-items:baseline; justify-content:space-between">
                     <div style="display:flex; flex-direction:column; gap:3px">

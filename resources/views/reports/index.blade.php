@@ -57,7 +57,7 @@
         </div>
 
         <!-- Summary Cards -->
-        <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:20px">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:8px">
                 <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Total Invoice Income</div>
                 <div style="font-size:24px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.4 0.1 140)">₹{{ number_format($totalIncome, 2) }}</div>

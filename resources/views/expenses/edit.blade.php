@@ -13,7 +13,7 @@
             @csrf
             @method('PUT')
             
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div style="display:flex; flex-direction:column; gap:8px">
                     <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Date <span style="color:oklch(0.6 0.15 20)">*</span></label>
                     <input type="date" name="date" value="{{ old('date', $expense->date) }}" required style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">

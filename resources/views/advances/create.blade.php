@@ -12,7 +12,7 @@
         <form action="{{ route('advances.store') }}" method="POST" style="display:flex; flex-direction:column; gap:24px; background:var(--bg-card); padding:32px; border:1px solid var(--border-color); border-radius:2px">
             @csrf
             
-            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:20px">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
                 <div style="display:flex; flex-direction:column; gap:8px">
                     <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Receipt Date <span style="color:oklch(0.6 0.15 20)">*</span></label>
                     <input type="date" name="date" value="{{ old('date', date('Y-m-d')) }}" required style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
