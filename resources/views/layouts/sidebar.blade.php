@@ -14,9 +14,9 @@
         <div style="display:flex; align-items:center; gap:10px">
             @php $logo = \App\Models\Setting::get('property_logo'); @endphp
             @if($logo)
-                <img src="{{ asset($logo) }}" alt="Logo" style="height:32px; object-fit:contain" class="theme-logo">
+                <img src="{{ asset($logo) }}" alt="Logo" style="max-height:56px; max-width:100%; object-fit:contain" class="theme-logo">
             @else
-                <img src="{{ asset('images/logo.png') }}" alt="Logo" style="height:32px; object-fit:contain" class="theme-logo">
+                <img src="{{ asset('images/logo.png') }}" alt="Logo" style="max-height:56px; max-width:100%; object-fit:contain" class="theme-logo">
             @endif
             <div style="display:flex; flex-direction:column; gap:1px">
                 <div style="font-family:'Source Serif 4',serif; font-size:15px; font-weight:600; line-height:1.1; letter-spacing:-0.01em">{{ \App\Models\Setting::get('property_name', config('app.name')) }}</div>

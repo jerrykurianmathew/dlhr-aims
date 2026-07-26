@@ -22,9 +22,9 @@
             vertical-align: top;
         }
         .logo {
-            width: 100px;
-            height: auto;
-            margin-top: 5px;
+            max-height: 120px;
+            max-width: 280px;
+            object-fit: contain;
         }
         .company-info {
             padding-left: 15px;

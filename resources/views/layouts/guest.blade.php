@@ -49,7 +49,7 @@
                 <!-- Logo & Property Info -->
                 <div style="display:flex; flex-direction:column; align-items:center; gap:16px; text-align:center">
                     <a href="/">
-                        <x-application-logo style="height:90px; width:auto" class="theme-logo" />
+                        <x-application-logo style="height:130px; width:auto" class="theme-logo" />
                     </a>
                     <div style="display:flex; flex-direction:column; gap:4px">
                         <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:24px; font-weight:700">{{ \App\Models\Setting::get('property_name', config('app.name')) }}</h1>

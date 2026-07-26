@@ -28,9 +28,9 @@
         <div style="display:flex; justify-content:space-between; border-bottom:2px solid var(--border-color); padding-bottom:20px; margin-bottom:30px">
             <div style="display:flex; gap:20px; align-items:center">
                 @php $logo = \App\Models\Setting::get('property_logo', 'images/logo.png'); @endphp
-                <img src="{{ asset($logo) }}" alt="Logo" style="height:85px; max-width:220px; object-fit:contain" class="theme-logo noprint">
+                <img src="{{ asset($logo) }}" alt="Logo" style="height:120px; max-width:220px; object-fit:contain" class="theme-logo noprint">
                 <!-- Fallback for print (so it doesn't get inverted when printing in dark mode) -->
-                <img src="{{ asset($logo) }}" alt="Logo" style="height:85px; max-width:220px; object-fit:contain; display:none" class="print-only">
+                <img src="{{ asset($logo) }}" alt="Logo" style="height:120px; max-width:220px; object-fit:contain; display:none" class="print-only">
                 <div style="display:flex; flex-direction:column; gap:4px">
                     <h2 style="margin:0; font-family:'Source Serif 4',serif; font-size:24px; font-weight:700">{{ \App\Models\Setting::get('property_name', 'Dream Land Hill Resort') }}</h2>
                     @php $address = \App\Models\Setting::get('property_address'); @endphp

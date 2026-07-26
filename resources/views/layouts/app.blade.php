@@ -80,9 +80,9 @@
                     <div class="flex items-center gap-3">
                         @php $logo = \App\Models\Setting::get('property_logo'); @endphp
                         @if($logo)
-                            <img src="{{ asset($logo) }}" alt="Logo" class="h-8 object-contain theme-logo">
+                            <img src="{{ asset($logo) }}" alt="Logo" class="h-12 w-auto object-contain theme-logo">
                         @else
-                            <img src="{{ asset('images/logo.png') }}" alt="Logo" class="h-8 object-contain theme-logo">
+                            <img src="{{ asset('images/logo.png') }}" alt="Logo" class="h-12 w-auto object-contain theme-logo">
                         @endif
                         <div class="font-['Source_Serif_4'] font-semibold text-lg leading-tight tracking-tight text-[var(--text-main)] truncate max-w-[200px]">
                             {{ \App\Models\Setting::get('property_name', config('app.name')) }}
