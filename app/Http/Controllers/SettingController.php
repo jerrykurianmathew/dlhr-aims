@@ -47,8 +47,10 @@ class SettingController extends Controller
         \App\Models\Setting::set('property_email', $validated['property_email'] ?? '');
 
         if ($request->hasFile('property_logo')) {
-            $path = $request->file('property_logo')->store('logos', 'public');
-            \App\Models\Setting::set('property_logo', '/storage/' . $path);
+            $file = $request->file('property_logo');
+            $filename = time() . '_' . $file->getClientOriginalName();
+            $file->move(public_path('images/logos'), $filename);
+            \App\Models\Setting::set('property_logo', 'images/logos/' . $filename);
         }
 
         return redirect()->back()->with('success', 'Property settings updated successfully.');
