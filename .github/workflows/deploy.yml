@@ -26,18 +26,51 @@ jobs:
           npm install
           npm run build
           
-      - name: Sync files
+      - name: Prepare Deployment Package
+        run: |
+          # Create an unzip script that will extract the project and delete itself
+          cat << 'EOF' > unzip.php
+          <?php
+          $zip = new ZipArchive;
+          if ($zip->open('deploy.zip') === TRUE) {
+              $zip->extractTo('./');
+              $zip->close();
+              echo 'Extracted successfully.';
+              unlink('deploy.zip');
+              unlink(__FILE__);
+          } else {
+              echo 'Failed to extract.';
+              http_response_code(500);
+          }
+          ?>
+          EOF
+          
+          # Remove files we don't want to upload
+          rm -rf .git node_modules tests database/database.sqlite
+          
+          # Zip everything
+          zip -qq -r deploy.zip .
+          
+          # Create a clean directory for just the files we want to upload
+          mkdir ftp_upload
+          mv deploy.zip ftp_upload/
+          mv unzip.php ftp_upload/
+
+      - name: Upload ZIP via FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.4
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           server-dir: public_html/aims-dreamlandhillresidency-com/
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/node_modules/**
-            .env
-            .env.example
-            database/database.sqlite
-            tests/**
+          local-dir: ftp_upload/
+
+      - name: Extract on Server
+        run: |
+          echo "Triggering extraction on server..."
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://aims.dreamlandhillresidency.com/unzip.php)
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "Failed to extract on server. HTTP Status: $HTTP_STATUS"
+            exit 1
+          fi
+          echo "Extraction successful!"
