@@ -17,7 +17,7 @@
         </div>
 
         <!-- Table -->
-        <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden">
+        <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow-x:auto">
             <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
                 <thead>
                     <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">

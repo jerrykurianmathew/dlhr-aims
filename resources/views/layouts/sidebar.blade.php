@@ -1,4 +1,15 @@
-<aside style="border-right:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; flex-direction:column; position:sticky; top:0; height:100vh">
+<!-- Mobile Overlay -->
+<div x-show="sidebarOpen" x-transition.opacity class="fixed inset-0 z-40 bg-black/50 md:hidden" @click="sidebarOpen = false" style="display: none;"></div>
+
+<!-- Sidebar -->
+<aside :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'" class="fixed md:static inset-y-0 left-0 z-50 w-[236px] transform transition-transform duration-200 ease-in-out md:translate-x-0 bg-[var(--bg-sidebar)] border-r border-[var(--border-color)] flex flex-col h-screen shrink-0">
+    <div class="md:hidden flex justify-end p-2 border-b border-[var(--border-color)]">
+        <button @click="sidebarOpen = false" class="p-2 text-[var(--text-muted)] hover:text-[var(--text-main)]">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
     <div style="padding:22px 20px 18px; border-bottom:1px solid var(--border-color)">
         <div style="display:flex; align-items:center; gap:10px">
             @php $logo = \App\Models\Setting::get('property_logo'); @endphp

@@ -24,7 +24,7 @@
                         <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Property Address</label>
                         <textarea name="property_address" rows="3" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main); resize:vertical">{{ old('property_address', $propertySettings['property_address']) }}</textarea>
                     </div>
-                    <div style="display:flex; gap:16px">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                             <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Contact Number</label>
                             <input type="text" name="property_phone" value="{{ old('property_phone', $propertySettings['property_phone']) }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main)">
@@ -86,7 +86,7 @@
             </div>
         </div>
 
-        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:20px">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
             <!-- GST Rates Master -->
             <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
                 <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">

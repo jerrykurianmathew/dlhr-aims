@@ -70,18 +70,38 @@
         </style>
     </head>
     <body>
-        <div style="display:grid; grid-template-columns:236px minmax(0,1fr); min-height:100vh; background:var(--bg-app)">
+        <div x-data="{ sidebarOpen: false }" class="min-h-screen flex flex-col md:flex-row bg-[var(--bg-app)]">
             
             @include('layouts.sidebar')
 
-            <main style="min-width:0; display:flex; flex-direction:column">
+            <main class="flex-1 flex flex-col min-w-0">
+                <!-- Mobile Header -->
+                <div class="md:hidden flex items-center justify-between p-4 border-b border-[var(--border-color)] bg-[var(--bg-header)] sticky top-0 z-30">
+                    <div class="flex items-center gap-3">
+                        @php $logo = \App\Models\Setting::get('property_logo'); @endphp
+                        @if($logo)
+                            <img src="{{ asset($logo) }}" alt="Logo" class="h-8 object-contain theme-logo">
+                        @else
+                            <img src="{{ asset('images/logo.png') }}" alt="Logo" class="h-8 object-contain theme-logo">
+                        @endif
+                        <div class="font-['Source_Serif_4'] font-semibold text-lg leading-tight tracking-tight text-[var(--text-main)] truncate max-w-[200px]">
+                            {{ \App\Models\Setting::get('property_name', config('app.name')) }}
+                        </div>
+                    </div>
+                    <button @click="sidebarOpen = true" class="p-2 -mr-2 text-[var(--text-muted)] hover:text-[var(--text-main)]">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                        </svg>
+                    </button>
+                </div>
+
                 @if (isset($header))
-                    <header style="display:flex; align-items:flex-end; justify-content:space-between; gap:24px; padding:20px 28px 14px; border-bottom:1px solid var(--border-color); background:var(--bg-header); position:sticky; top:0; z-index:20">
+                    <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 p-4 md:px-7 md:pt-5 md:pb-3 border-b border-[var(--border-color)] bg-[var(--bg-header)] md:sticky md:top-0 z-20">
                         {{ $header }}
                     </header>
                 @endif
 
-                <div style="padding:24px 28px 56px; min-width:0">
+                <div class="p-4 md:p-7 md:pb-14 min-w-0">
                     @if(session('success'))
                         <div style="margin-bottom:20px; padding:12px 16px; background:oklch(0.95 0.05 150); border:1px solid oklch(0.85 0.1 150); color:oklch(0.4 0.1 150); border-radius:2px; font-size:14px">
                             {{ session('success') }}
