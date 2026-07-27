@@ -148,6 +148,13 @@
                                 <span style="color:var(--text-muted)">Total GST</span>
                                 <span style="font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums">₹<span x-text="formatMoney(summary.gst)"></span></span>
                             </div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 4px;">
+                                <span style="color:var(--text-muted)">Adjustment</span>
+                                <div style="display:flex; align-items:center;">
+                                    <span style="font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; margin-right:4px;">₹</span>
+                                    <input type="number" step="0.01" name="adjustment" x-model="summary.adjustment" @input="calculateTotals()" style="width:70px; padding:4px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; font-family:'Source Serif 4',serif; text-align:right; background:var(--bg-card);" placeholder="0.00">
+                                </div>
+                            </div>
                             <div style="height:1px; background:var(--border-color); margin:4px 0"></div>
                             <div style="display:flex; justify-content:space-between; font-weight:600; font-size:16px">
                                 <span>Grand Total</span>
@@ -261,6 +268,7 @@
                     discount: 0,
                     taxable: 0,
                     gst: 0,
+                    adjustment: '',
                     total: 0,
                     advance: 0,
                     balance: 0,
@@ -353,7 +361,9 @@
                     this.summary.discount = totalDiscount;
                     this.summary.taxable = totalTaxable;
                     this.summary.gst = totalGst;
-                    this.summary.total = totalTaxable + totalGst;
+                    
+                    let adjustment = parseFloat(this.summary.adjustment) || 0;
+                    this.summary.total = totalTaxable + totalGst + adjustment;
                     this.summary.balance = Math.max(0, this.summary.total - (parseFloat(this.summary.advance) || 0));
                 },
 

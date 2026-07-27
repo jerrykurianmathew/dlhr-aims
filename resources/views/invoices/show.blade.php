@@ -144,6 +144,12 @@
                     <td style="padding:6px 12px; color:var(--text-muted)">Total GST Amount</td>
                     <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->gst_amount, 2) }}</td>
                 </tr>
+                @if($invoice->adjustment != 0)
+                <tr>
+                    <td style="padding:6px 12px; color:var(--text-muted)">Adjustment</td>
+                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->adjustment, 2) }}</td>
+                </tr>
+                @endif
                 <tr style="border-top:1px solid var(--border-color); border-bottom:1px solid var(--border-color)">
                     <td style="padding:10px 12px; font-weight:600; font-size:16px">Grand Total</td>
                     <td style="padding:10px 12px; text-align:right; font-weight:600; font-size:16px; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->total_amount, 2) }}</td>

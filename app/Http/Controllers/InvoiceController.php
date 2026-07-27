@@ -60,6 +60,7 @@ class InvoiceController extends Controller
             'payment_method_id' => 'nullable|exists:accounts,id',
             'split_payment_amount' => 'nullable|numeric|min:0',
             'split_payment_method_id' => 'nullable|exists:accounts,id',
+            'adjustment' => 'nullable|numeric',
         ]);
 
         DB::transaction(function () use ($validated, $request) {
@@ -74,6 +75,7 @@ class InvoiceController extends Controller
                 'payment_method_id' => $validated['payment_method_id'],
                 'split_payment_amount' => $validated['split_payment_amount'] ?? null,
                 'split_payment_method_id' => $validated['split_payment_method_id'] ?? null,
+                'adjustment' => $validated['adjustment'] ?? 0,
             ]);
 
             $totalTaxable = 0;
@@ -121,7 +123,7 @@ class InvoiceController extends Controller
                 // Room::where('id', $itemData['room_id'])->update(['status' => 'occupied']);
             }
 
-            $totalAmount = $totalTaxable + $totalGst;
+            $totalAmount = $totalTaxable + $totalGst + ($validated['adjustment'] ?? 0);
             
             $paymentAmount = $validated['payment_amount'] ?? 0;
             $splitPaymentAmount = $validated['split_payment_amount'] ?? 0;
@@ -172,13 +174,15 @@ class InvoiceController extends Controller
             'check_out_date' => 'nullable|date|after_or_equal:check_in_date',
             'customer_notes' => 'nullable|string',
             'advance_paid' => 'nullable|numeric|min:0',
+            'adjustment' => 'nullable|numeric',
         ]);
 
         $invoice->update($validated);
         
-        // Recalculate balance_due
-        $balanceDue = $invoice->total_amount - ($validated['advance_paid'] ?? 0);
-        $invoice->update(['balance_due' => $balanceDue]);
+        // Recalculate total_amount and balance_due
+        $totalAmount = $invoice->taxable_amount + $invoice->gst_amount + $invoice->adjustment;
+        $balanceDue = max(0, $totalAmount - ($validated['advance_paid'] ?? 0) - $invoice->payment_amount - $invoice->split_payment_amount);
+        $invoice->update(['total_amount' => $totalAmount, 'balance_due' => $balanceDue]);
 
         return redirect()->route('invoices.index')->with('success', 'Invoice updated successfully.');
     }
