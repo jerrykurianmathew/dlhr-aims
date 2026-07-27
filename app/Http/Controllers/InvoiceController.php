@@ -71,11 +71,11 @@ class InvoiceController extends Controller
                 'check_out_date' => $validated['check_out_date'] ?? null,
                 'client_id' => $validated['client_id'],
                 'customer_notes' => $validated['customer_notes'],
-                'advance_paid' => $validated['advance_paid'] ?? 0,
+                'advance_paid' => (float) ($validated['advance_paid'] ?? 0),
                 'payment_method_id' => $validated['payment_method_id'],
-                'split_payment_amount' => $validated['split_payment_amount'] ?? null,
+                'split_payment_amount' => !empty($validated['split_payment_amount']) ? (float)$validated['split_payment_amount'] : null,
                 'split_payment_method_id' => $validated['split_payment_method_id'] ?? null,
-                'adjustment' => $validated['adjustment'] ?? 0,
+                'adjustment' => (float) ($validated['adjustment'] ?? 0),
             ]);
 
             $totalTaxable = 0;
@@ -123,11 +123,12 @@ class InvoiceController extends Controller
                 // Room::where('id', $itemData['room_id'])->update(['status' => 'occupied']);
             }
 
-            $totalAmount = $totalTaxable + $totalGst + ($validated['adjustment'] ?? 0);
+            $adjustment = (float) ($validated['adjustment'] ?? 0);
+            $totalAmount = $totalTaxable + $totalGst + $adjustment;
             
-            $paymentAmount = $validated['payment_amount'] ?? 0;
-            $splitPaymentAmount = $validated['split_payment_amount'] ?? 0;
-            $balanceDue = max(0, $totalAmount - ($validated['advance_paid'] ?? 0) - $paymentAmount - $splitPaymentAmount);
+            $paymentAmount = (float)($validated['payment_amount'] ?? 0);
+            $splitPaymentAmount = (float)($validated['split_payment_amount'] ?? 0);
+            $balanceDue = max(0, $totalAmount - (float)($validated['advance_paid'] ?? 0) - $paymentAmount - $splitPaymentAmount);
 
             $invoice->update([
                 'taxable_amount' => $totalTaxable,
@@ -177,11 +178,12 @@ class InvoiceController extends Controller
             'adjustment' => 'nullable|numeric',
         ]);
 
+        $validated['adjustment'] = (float) ($validated['adjustment'] ?? 0);
         $invoice->update($validated);
         
         // Recalculate total_amount and balance_due
         $totalAmount = $invoice->taxable_amount + $invoice->gst_amount + $invoice->adjustment;
-        $balanceDue = max(0, $totalAmount - ($validated['advance_paid'] ?? 0) - $invoice->payment_amount - $invoice->split_payment_amount);
+        $balanceDue = max(0, $totalAmount - (float)($validated['advance_paid'] ?? 0) - (float)$invoice->payment_amount - (float)$invoice->split_payment_amount);
         $invoice->update(['total_amount' => $totalAmount, 'balance_due' => $balanceDue]);
 
         return redirect()->route('invoices.index')->with('success', 'Invoice updated successfully.');
