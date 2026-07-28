@@ -52,11 +52,10 @@
                 </div>
                 
                 <div class="border-t lg:border-t-0 lg:border-l border-[var(--border-color)]">
-                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Room Occupancy</div>
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Today's Income</div>
                     <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.5 0.15 250)">
-                        {{ number_format($occupancyRate, 1) }}%
+                        ₹{{ number_format($todayIncome, 2) }}
                     </div>
-                    <div style="font-size:11px; color:var(--text-muted)">{{ $occupiedRooms }} / {{ $totalRooms }} Rooms</div>
                 </div>
                 
                 <div class="border-t border-l lg:border-t-0 border-[var(--border-color)]">

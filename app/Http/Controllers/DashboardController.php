@@ -36,11 +36,12 @@ class DashboardController extends Controller
             ->orderBy('booking_date', 'asc')
             ->take(5)
             ->get();
+        $todayIncome = Invoice::whereDate('invoice_date', Carbon::today())->sum('total_amount');
 
         return view('dashboard', compact(
             'monthlyIncome',
             'monthlyExpenses',
-            'occupancyRate',
+            'todayIncome',
             'totalClients',
             'recentInvoices',
             'upcomingBookings',
