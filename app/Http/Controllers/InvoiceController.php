@@ -167,24 +167,107 @@ class InvoiceController extends Controller
 
     public function update(Request $request, Invoice $invoice)
     {
-        // For simplicity in this demo, updating an invoice would ideally recreate items.
-        // We'll skip complex update logic for the items array in this snippet and just update basic fields.
         $validated = $request->validate([
             'invoice_date' => 'required|date',
             'check_in_date' => 'nullable|date',
             'check_out_date' => 'nullable|date|after_or_equal:check_in_date',
+            'client_id' => 'required|exists:clients,id',
             'customer_notes' => 'nullable|string',
+            'items' => 'required|array|min:1',
+            'items.*.room_id' => 'required|exists:rooms,id',
+            'items.*.nights' => 'required|integer|min:1',
+            'items.*.base_rate' => 'required|numeric|min:0',
+            'items.*.gst_rate_id' => 'required|exists:gst_rates,id',
+            'items.*.discount_type' => 'nullable|in:percentage,fixed',
+            'items.*.discount_value' => 'nullable|numeric|min:0',
             'advance_paid' => 'nullable|numeric|min:0',
+            'payment_amount' => 'nullable|numeric|min:0',
+            'payment_method_id' => 'nullable|exists:accounts,id',
+            'split_payment_amount' => 'nullable|numeric|min:0',
+            'split_payment_method_id' => 'nullable|exists:accounts,id',
             'adjustment' => 'nullable|numeric',
         ]);
 
-        $validated['adjustment'] = (float) ($validated['adjustment'] ?? 0);
-        $invoice->update($validated);
-        
-        // Recalculate total_amount and balance_due
-        $totalAmount = $invoice->taxable_amount + $invoice->gst_amount + $invoice->adjustment;
-        $balanceDue = max(0, $totalAmount - (float)($validated['advance_paid'] ?? 0) - (float)$invoice->payment_amount - (float)$invoice->split_payment_amount);
-        $invoice->update(['total_amount' => $totalAmount, 'balance_due' => $balanceDue]);
+        DB::transaction(function () use ($validated, $invoice, $request) {
+            $invoice->update([
+                'invoice_date' => $validated['invoice_date'],
+                'check_in_date' => $validated['check_in_date'] ?? null,
+                'check_out_date' => $validated['check_out_date'] ?? null,
+                'client_id' => $validated['client_id'],
+                'customer_notes' => $validated['customer_notes'],
+                'advance_paid' => (float) ($validated['advance_paid'] ?? 0),
+                'payment_method_id' => $validated['payment_method_id'],
+                'split_payment_amount' => !empty($validated['split_payment_amount']) ? (float)$validated['split_payment_amount'] : null,
+                'split_payment_method_id' => $validated['split_payment_method_id'] ?? null,
+                'adjustment' => (float) ($validated['adjustment'] ?? 0),
+            ]);
+
+            // Clear old items
+            $invoice->items()->delete();
+
+            $totalTaxable = 0;
+            $totalGst = 0;
+
+            foreach ($validated['items'] as $itemData) {
+                $baseAmount = $itemData['nights'] * $itemData['base_rate'];
+                $discountAmount = 0;
+                
+                if (!empty($itemData['discount_type']) && !empty($itemData['discount_value'])) {
+                    if ($itemData['discount_type'] == 'percentage') {
+                        $discountAmount = $baseAmount * ($itemData['discount_value'] / 100);
+                    } else {
+                        $discountAmount = $itemData['discount_value'];
+                    }
+                }
+
+                $taxableAmount = $baseAmount - $discountAmount;
+                $gstRate = GstRate::find($itemData['gst_rate_id']);
+                $gstPercentage = $gstRate ? $gstRate->rate_percentage : 0;
+                
+                $gstAmount = $taxableAmount * ($gstPercentage / 100);
+                $cgst = $gstAmount / 2;
+                $sgst = $gstAmount / 2;
+                $totalItemAmount = $taxableAmount + $gstAmount;
+
+                $totalTaxable += $taxableAmount;
+                $totalGst += $gstAmount;
+
+                InvoiceItem::create([
+                    'invoice_id' => $invoice->id,
+                    'room_id' => $itemData['room_id'],
+                    'nights' => $itemData['nights'],
+                    'base_rate' => $itemData['base_rate'],
+                    'gst_rate_id' => $itemData['gst_rate_id'],
+                    'discount_type' => $itemData['discount_type'] ?? null,
+                    'discount_value' => $itemData['discount_value'] ?? null,
+                    'amount' => $taxableAmount,
+                    'cgst' => $cgst,
+                    'sgst' => $sgst,
+                    'total' => $totalItemAmount,
+                ]);
+            }
+
+            $adjustment = (float) ($validated['adjustment'] ?? 0);
+            $totalAmount = $totalTaxable + $totalGst + $adjustment;
+            
+            $paymentAmount = (float)($validated['payment_amount'] ?? 0);
+            $splitPaymentAmount = (float)($validated['split_payment_amount'] ?? 0);
+            $balanceDue = max(0, $totalAmount - (float)($validated['advance_paid'] ?? 0) - $paymentAmount - $splitPaymentAmount);
+
+            $invoice->update([
+                'taxable_amount' => $totalTaxable,
+                'gst_amount' => $totalGst,
+                'total_amount' => $totalAmount,
+                'balance_due' => $balanceDue,
+                'payment_amount' => $paymentAmount,
+            ]);
+
+            // Mark advances for the invoiced rooms as consumed
+            $roomIds = collect($validated['items'])->pluck('room_id')->unique()->toArray();
+            \App\Models\Advance::whereIn('room_id', $roomIds)
+                ->where('is_consumed', false)
+                ->update(['is_consumed' => true]);
+        });
 
         return redirect()->route('invoices.index')->with('success', 'Invoice updated successfully.');
     }

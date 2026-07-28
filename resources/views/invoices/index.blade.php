@@ -37,6 +37,7 @@
                             <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; color:{{ $invoice->balance_due > 0 ? 'oklch(0.6 0.15 20)' : 'var(--accent)' }}">{{ number_format($invoice->balance_due, 2) }}</td>
                             <td style="padding:12px 16px; text-align:right">
                                 <a href="{{ route('invoices.show', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">View</a>
+                                <a href="{{ route('invoices.edit', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">Edit</a>
                                 <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" style="display:inline" onsubmit="return confirm('Are you sure you want to delete this invoice?');">
                                     @csrf
                                     @method('DELETE')
