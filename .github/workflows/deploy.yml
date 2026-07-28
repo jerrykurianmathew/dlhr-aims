@@ -29,7 +29,7 @@ jobs:
       - name: Prepare Deployment Package
         run: |
           # Create an unzip script that will extract the project and delete itself
-          cat << 'EOF' > update_app.php
+          cat << 'EOF' > extract_build.php
           <?php
           $zip = new ZipArchive;
           if ($zip->open('deploy.zip') === TRUE) {
@@ -54,7 +54,7 @@ jobs:
           # Create a clean directory for just the files we want to upload
           mkdir ftp_upload
           mv deploy.zip ftp_upload/
-          mv update_app.php ftp_upload/
+          mv extract_build.php ftp_upload/
 
       - name: Upload ZIP via curl FTP
         run: |
@@ -62,15 +62,18 @@ jobs:
           curl -T ftp_upload/deploy.zip ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/deploy.zip --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
           echo "Uploading .htaccess to fix redirects..."
           curl -T .htaccess ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/.htaccess --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
-          echo "Uploading update_app.php..."
-          curl -T ftp_upload/update_app.php ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/update_app.php --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
+          echo "Uploading extract_build.php..."
+          curl -T ftp_upload/extract_build.php ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/extract_build.php --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
 
       - name: Extract on Server
         run: |
           echo "Triggering extraction on server..."
-          HTTP_STATUS=$(curl -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" -s -o /dev/null -w "%{http_code}" https://aims.dreamlandhillresidency.com/update_app.php)
+          # Save the body to response.txt so we can print it on error
+          HTTP_STATUS=$(curl -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" -s -w "%{http_code}" -o response.txt https://aims.dreamlandhillresidency.com/extract_build.php)
           if [ "$HTTP_STATUS" -ne 200 ]; then
             echo "Failed to extract on server. HTTP Status: $HTTP_STATUS"
+            echo "Response Body:"
+            cat response.txt
             exit 1
           fi
           echo "Extraction successful!"
