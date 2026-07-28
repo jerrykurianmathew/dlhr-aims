@@ -260,7 +260,7 @@
         function invoiceBuilder() {
             return {
                 items: [
-                    { room_id: '', nights: 1, base_rate: 0, discount_type: 'amount', discount_value: 0, amount: 0, gst_rate_id: '', cgst: 0, sgst: 0, total: 0 }
+                    { room_id: '', nights: 1, base_rate: 0, discount_type: 'fixed', discount_value: 0, amount: 0, gst_rate_id: '{{ $gstRates->first()->id ?? "" }}', cgst: 0, sgst: 0, total: 0 }
                 ],
                 showSplitPayment: false,
                 summary: {
@@ -281,7 +281,7 @@
                 },
 
                 addItem() {
-                    this.items.push({ room_id: '', nights: 1, base_rate: 0, discount_type: '', discount_value: 0, gst_rate_id: '{{ $gstRates->first()->id ?? "" }}' });
+                    this.items.push({ room_id: '', nights: 1, base_rate: 0, discount_type: 'fixed', discount_value: 0, gst_rate_id: '{{ $gstRates->first()->id ?? "" }}' });
                     this.calculateTotals();
                 },
 
