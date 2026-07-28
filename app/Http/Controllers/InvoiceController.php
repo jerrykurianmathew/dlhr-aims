@@ -162,7 +162,12 @@ class InvoiceController extends Controller
         $gstRates = GstRate::all();
         $accounts = Account::all();
         
-        return view('invoices.edit', compact('invoice', 'clients', 'rooms', 'gstRates', 'accounts'));
+        $roomAdvances = \App\Models\Advance::selectRaw('room_id, SUM(amount) as total_amount')
+            ->where('is_consumed', false)
+            ->groupBy('room_id')
+            ->pluck('total_amount', 'room_id');
+        
+        return view('invoices.edit', compact('invoice', 'clients', 'rooms', 'gstRates', 'accounts', 'roomAdvances'));
     }
 
     public function update(Request $request, Invoice $invoice)

@@ -9,7 +9,7 @@
     </x-slot>
 
     <div x-data="invoiceBuilder()" style="max-width:1000px">
-        <form action="{{ route('invoices.update', $invoice') }}" method="POST" id="invoiceForm" style="display:flex; flex-direction:column; gap:24px">
+        <form action="{{ route('invoices.update', $invoice) }}" method="POST" id="invoiceForm" style="display:flex; flex-direction:column; gap:24px">
             @csrf
             @method('PUT')
 
