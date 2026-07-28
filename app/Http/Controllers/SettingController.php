@@ -94,20 +94,41 @@ class SettingController extends Controller
 
     public function destroyGstRate(GstRate $gstRate)
     {
-        $gstRate->delete();
-        return redirect()->back()->with('success', 'GST Rate deleted.');
+        try {
+            $gstRate->delete();
+            return redirect()->back()->with('success', 'GST Rate deleted.');
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ($e->getCode() == '23000') {
+                return redirect()->back()->with('error', 'Cannot delete this GST Rate because it is currently in use.');
+            }
+            return redirect()->back()->with('error', 'An error occurred while deleting the GST Rate.');
+        }
     }
 
     public function destroyAccount(Account $account)
     {
-        $account->delete();
-        return redirect()->back()->with('success', 'Account deleted.');
+        try {
+            $account->delete();
+            return redirect()->back()->with('success', 'Account deleted.');
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ($e->getCode() == '23000') {
+                return redirect()->back()->with('error', 'Cannot delete this account because it is currently in use.');
+            }
+            return redirect()->back()->with('error', 'An error occurred while deleting the account.');
+        }
     }
 
     public function destroyExpenseCategory(ExpenseCategory $category)
     {
-        $category->delete();
-        return redirect()->back()->with('success', 'Expense Category deleted.');
+        try {
+            $category->delete();
+            return redirect()->back()->with('success', 'Expense Category deleted.');
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ($e->getCode() == '23000') {
+                return redirect()->back()->with('error', 'Cannot delete this expense category because it is currently in use.');
+            }
+            return redirect()->back()->with('error', 'An error occurred while deleting the expense category.');
+        }
     }
 
     public function updateProfile(Request $request)
