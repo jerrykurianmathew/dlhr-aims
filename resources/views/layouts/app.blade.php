@@ -22,6 +22,8 @@
         </script>
         <style>
             :root {
+                color-scheme: light;
+                accent-color: var(--accent);
                 --bg-app: oklch(0.96 0.005 250); /* Softer, cooler light gray */
                 --bg-sidebar: oklch(0.98 0.003 250);
                 --bg-card: oklch(1 0 0);
@@ -38,6 +40,7 @@
                 --bg-button-hover: oklch(0.95 0.01 250);
             }
             :root[data-theme="dark"] {
+                color-scheme: dark;
                 --bg-app: oklch(0.18 0.01 250); /* Deep cool gray */
                 --bg-sidebar: oklch(0.22 0.01 250);
                 --bg-card: oklch(0.25 0.01 250);
