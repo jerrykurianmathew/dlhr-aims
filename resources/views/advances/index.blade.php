@@ -39,7 +39,7 @@
                         </td>
                         <td style="padding:12px 16px">
                             <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:var(--border-light); font-size:11px; font-weight:500">
-                                Room {{ $advance->room->room_number ?? 'N/A' }}
+                                Rooms: {{ $advance->rooms->pluck('room_number')->implode(', ') ?: 'N/A' }}
                             </span>
                         </td>
                         <td style="padding:12px 16px; font-weight:500">

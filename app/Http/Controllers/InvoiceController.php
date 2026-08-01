@@ -26,17 +26,26 @@ class InvoiceController extends Controller
         $gstRates = GstRate::all();
         $accounts = Account::all();
         
-        $roomAdvances = \App\Models\Advance::selectRaw('room_id, SUM(amount) as total_amount')
+        $unconsumedAdvances = \App\Models\Advance::with('rooms:id')
             ->where('is_consumed', false)
-            ->groupBy('room_id')
-            ->pluck('total_amount', 'room_id');
+            ->get()
+            ->map(function ($adv) {
+                return [
+                    'id' => $adv->id,
+                    'amount' => $adv->amount,
+                    'booking_date' => $adv->booking_date,
+                    'room_ids' => $adv->rooms->pluck('id')->toArray(),
+                    'customer_name' => $adv->customer_name,
+                    'date' => $adv->date,
+                ];
+            });
         
         // Generate a new invoice number (simple implementation)
         $latestInvoice = Invoice::latest('id')->first();
         $nextId = $latestInvoice ? $latestInvoice->id + 1 : 1;
         $invoiceNumber = 'INV-' . date('ym') . '-' . str_pad($nextId, 4, '0', STR_PAD_LEFT);
 
-        return view('invoices.create', compact('clients', 'rooms', 'gstRates', 'accounts', 'invoiceNumber', 'roomAdvances'));
+        return view('invoices.create', compact('clients', 'rooms', 'gstRates', 'accounts', 'invoiceNumber', 'unconsumedAdvances'));
     }
 
     public function store(Request $request)
@@ -61,6 +70,8 @@ class InvoiceController extends Controller
             'split_payment_amount' => 'nullable|numeric|min:0',
             'split_payment_method_id' => 'nullable|exists:accounts,id',
             'adjustment' => 'nullable|numeric',
+            'applied_advance_ids' => 'nullable|array',
+            'applied_advance_ids.*' => 'exists:advances,id',
         ]);
 
         DB::transaction(function () use ($validated, $request) {
@@ -138,11 +149,14 @@ class InvoiceController extends Controller
                 'payment_amount' => $paymentAmount,
             ]);
 
-            // Mark advances for the invoiced rooms as consumed
-            $roomIds = collect($validated['items'])->pluck('room_id')->unique()->toArray();
-            \App\Models\Advance::whereIn('room_id', $roomIds)
-                ->where('is_consumed', false)
-                ->update(['is_consumed' => true]);
+            // Mark applied advances as consumed
+            if (!empty($validated['applied_advance_ids'])) {
+                \App\Models\Advance::whereIn('id', $validated['applied_advance_ids'])
+                    ->update([
+                        'is_consumed' => true,
+                        'invoice_id' => $invoice->id
+                    ]);
+            }
         });
 
         return redirect()->route('invoices.index')->with('success', 'Invoice created successfully.');
@@ -162,12 +176,25 @@ class InvoiceController extends Controller
         $gstRates = GstRate::all();
         $accounts = Account::all();
         
-        $roomAdvances = \App\Models\Advance::selectRaw('room_id, SUM(amount) as total_amount')
-            ->where('is_consumed', false)
-            ->groupBy('room_id')
-            ->pluck('total_amount', 'room_id');
+        $unconsumedAdvances = \App\Models\Advance::with('rooms:id')
+            ->where(function ($query) use ($invoice) {
+                $query->where('is_consumed', false)
+                      ->orWhere('invoice_id', $invoice->id);
+            })
+            ->get()
+            ->map(function ($adv) use ($invoice) {
+                return [
+                    'id' => $adv->id,
+                    'amount' => $adv->amount,
+                    'booking_date' => $adv->booking_date,
+                    'room_ids' => $adv->rooms->pluck('id')->toArray(),
+                    'customer_name' => $adv->customer_name,
+                    'date' => $adv->date,
+                    'is_applied' => $adv->invoice_id === $invoice->id,
+                ];
+            });
         
-        return view('invoices.edit', compact('invoice', 'clients', 'rooms', 'gstRates', 'accounts', 'roomAdvances'));
+        return view('invoices.edit', compact('invoice', 'clients', 'rooms', 'gstRates', 'accounts', 'unconsumedAdvances'));
     }
 
     public function update(Request $request, Invoice $invoice)
@@ -191,6 +218,8 @@ class InvoiceController extends Controller
             'split_payment_amount' => 'nullable|numeric|min:0',
             'split_payment_method_id' => 'nullable|exists:accounts,id',
             'adjustment' => 'nullable|numeric',
+            'applied_advance_ids' => 'nullable|array',
+            'applied_advance_ids.*' => 'exists:advances,id',
         ]);
 
         DB::transaction(function () use ($validated, $invoice, $request) {
@@ -267,11 +296,21 @@ class InvoiceController extends Controller
                 'payment_amount' => $paymentAmount,
             ]);
 
-            // Mark advances for the invoiced rooms as consumed
-            $roomIds = collect($validated['items'])->pluck('room_id')->unique()->toArray();
-            \App\Models\Advance::whereIn('room_id', $roomIds)
-                ->where('is_consumed', false)
-                ->update(['is_consumed' => true]);
+            // Reset previously applied advances for this invoice
+            \App\Models\Advance::where('invoice_id', $invoice->id)
+                ->update([
+                    'is_consumed' => false,
+                    'invoice_id' => null
+                ]);
+
+            // Mark newly applied advances as consumed
+            if (!empty($validated['applied_advance_ids'])) {
+                \App\Models\Advance::whereIn('id', $validated['applied_advance_ids'])
+                    ->update([
+                        'is_consumed' => true,
+                        'invoice_id' => $invoice->id
+                    ]);
+            }
         });
 
         return redirect()->route('invoices.index')->with('success', 'Invoice updated successfully.');

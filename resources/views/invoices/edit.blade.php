@@ -26,7 +26,7 @@
                             </div>
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                                 <label style="font-size:12px; font-weight:500">Invoice Date *</label>
-                                <input type="date" name="invoice_date" value="{{ $invoice->invoice_date }}" required style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                <input type="date" name="invoice_date" x-model="invoice_date" @change="fetchAdvances(); calculateTotals()" required style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
                             </div>
                         </div>
 
@@ -167,9 +167,27 @@
                             <div style="font-size:13px; font-weight:600; margin-bottom:12px">Payment Details</div>
                             
                             <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:16px">
-                                <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Advance Amount (₹)</label>
-                                <input type="number" step="0.01" min="0" name="advance_paid" x-model="summary.advance" @input="calculateTotals()" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Advance Amount Applied (₹)</label>
+                                <input type="number" step="0.01" min="0" name="advance_paid" x-model="summary.advance" readonly style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-muted)">
                             </div>
+                            
+                            <div x-show="applicableAdvances.length > 0" style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px; padding:12px; background:var(--bg-app); border:1px solid var(--border-color); border-radius:2px;">
+                                <div style="font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase;">Applicable Advances</div>
+                                <template x-for="adv in applicableAdvances" :key="adv.id">
+                                    <label style="display:flex; align-items:flex-start; gap:8px; font-size:13px; cursor:pointer;">
+                                        <input type="checkbox" :value="adv.id" x-model="appliedAdvanceIds" @change="fetchAdvances(); calculateTotals()" style="margin-top:2px;">
+                                        <div>
+                                            <div style="font-weight:500; color:var(--text-main)">₹<span x-text="formatMoney(adv.amount)"></span> - <span x-text="adv.customer_name"></span></div>
+                                            <div style="font-size:11px; color:var(--text-muted)">Paid on: <span x-text="adv.date"></span> <span x-show="adv.booking_date">| Booking Date: <span x-text="adv.booking_date"></span></span></div>
+                                        </div>
+                                    </label>
+                                </template>
+                            </div>
+                            
+                            <!-- Hidden inputs for applied advances -->
+                            <template x-for="id in appliedAdvanceIds" :key="id">
+                                <input type="hidden" name="applied_advance_ids[]" :value="id">
+                            </template>
                             
                             <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:11px">
                                 <thead>
@@ -252,14 +270,13 @@
             @endforeach
         };
         
-        window.roomAdvancesMap = {
-            @foreach($roomAdvances as $roomId => $amount)
-                "{{ $roomId }}": {{ $amount }},
-            @endforeach
-        };
+        window.unconsumedAdvancesMap = @json($unconsumedAdvances);
 
         function invoiceBuilder() {
             return {
+                invoice_date: '{{ $invoice->invoice_date }}',
+                applicableAdvances: [],
+                appliedAdvanceIds: window.unconsumedAdvancesMap.filter(a => a.is_applied).map(a => a.id),
                 items: [
                     @foreach($invoice->items as $item)
                     {
@@ -291,6 +308,7 @@
                 },
                 
                 init() {
+                    this.fetchAdvances();
                     this.calculateTotals();
                 },
 
@@ -318,13 +336,34 @@
                 },
                 
                 fetchAdvances() {
-                    let totalAdvance = 0;
-                    this.items.forEach(item => {
-                        if (item.room_id && window.roomAdvancesMap[item.room_id]) {
-                            totalAdvance += parseFloat(window.roomAdvancesMap[item.room_id]);
+                    let selectedRoomIds = this.items.map(i => parseInt(i.room_id)).filter(id => !isNaN(id));
+                    let invoiceDate = this.invoice_date;
+                    
+                    this.applicableAdvances = window.unconsumedAdvancesMap.filter(adv => {
+                        // Check if advance rooms intersect with selected rooms
+                        let intersects = adv.room_ids.some(r => selectedRoomIds.includes(parseInt(r)));
+                        if (!intersects) return false;
+                        
+                        // Check booking date condition
+                        if (adv.booking_date) {
+                            return invoiceDate >= adv.booking_date;
+                        }
+                        return true;
+                    });
+                    
+                    // Filter out appliedAdvanceIds that are no longer applicable
+                    this.appliedAdvanceIds = this.appliedAdvanceIds.filter(id => 
+                        this.applicableAdvances.some(a => a.id == id)
+                    );
+                    
+                    // Calculate sum of applied advances
+                    let sum = 0;
+                    this.applicableAdvances.forEach(adv => {
+                        if (this.appliedAdvanceIds.includes(String(adv.id)) || this.appliedAdvanceIds.includes(Number(adv.id))) {
+                            sum += parseFloat(adv.amount);
                         }
                     });
-                    this.summary.advance = totalAdvance;
+                    this.summary.advance = sum;
                 },
 
                 itemTotal(index) {

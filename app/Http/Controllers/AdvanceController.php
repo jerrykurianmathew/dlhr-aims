@@ -10,7 +10,7 @@ class AdvanceController extends Controller
 {
     public function index()
     {
-        $advances = Advance::with('room')->latest()->paginate(20);
+        $advances = Advance::with('rooms')->latest()->paginate(20);
         return view('advances.index', compact('advances'));
     }
 
@@ -25,18 +25,21 @@ class AdvanceController extends Controller
         $validated = $request->validate([
             'date' => 'required|date',
             'booking_date' => 'nullable|date',
-            'room_id' => 'required|exists:rooms,id',
+            'room_ids' => 'required|array',
+            'room_ids.*' => 'exists:rooms,id',
             'customer_name' => 'required|string|max:255',
             'amount' => 'required|numeric|min:0.01',
         ]);
 
-        Advance::create($validated);
+        $advance = Advance::create(collect($validated)->except('room_ids')->toArray());
+        $advance->rooms()->sync($request->room_ids);
 
         return redirect()->route('advances.index')->with('success', 'Advance recorded successfully.');
     }
 
     public function edit(Advance $advance)
     {
+        $advance->load('rooms');
         $rooms = Room::orderBy('room_number')->get();
         return view('advances.edit', compact('advance', 'rooms'));
     }
@@ -46,12 +49,14 @@ class AdvanceController extends Controller
         $validated = $request->validate([
             'date' => 'required|date',
             'booking_date' => 'nullable|date',
-            'room_id' => 'required|exists:rooms,id',
+            'room_ids' => 'required|array',
+            'room_ids.*' => 'exists:rooms,id',
             'customer_name' => 'required|string|max:255',
             'amount' => 'required|numeric|min:0.01',
         ]);
 
-        $advance->update($validated);
+        $advance->update(collect($validated)->except('room_ids')->toArray());
+        $advance->rooms()->sync($request->room_ids);
 
         return redirect()->route('advances.index')->with('success', 'Advance updated successfully.');
     }

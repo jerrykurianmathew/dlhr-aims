@@ -17,4 +17,9 @@ class Invoice extends Model
     {
         return $this->hasMany(InvoiceItem::class);
     }
+
+    public function advances()
+    {
+        return $this->hasMany(Advance::class);
+    }
 }

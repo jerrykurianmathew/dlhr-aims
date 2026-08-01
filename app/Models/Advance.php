@@ -15,4 +15,14 @@ class Advance extends Model
     {
         return $this->belongsTo(Room::class);
     }
+
+    public function rooms()
+    {
+        return $this->belongsToMany(Room::class);
+    }
+
+    public function invoice()
+    {
+        return $this->belongsTo(Invoice::class);
+    }
 }

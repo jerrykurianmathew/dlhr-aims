@@ -10,4 +10,9 @@ class Room extends Model
     use HasFactory;
 
     protected $guarded = [];
+
+    public function advances()
+    {
+        return $this->belongsToMany(Advance::class);
+    }
 }

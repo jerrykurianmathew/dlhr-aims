@@ -33,16 +33,16 @@
             </div>
 
             <div style="display:flex; flex-direction:column; gap:8px">
-                <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Room Booked <span style="color:oklch(0.6 0.15 20)">*</span></label>
-                <select name="room_id" required style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
-                    <option value="">Select room...</option>
+                <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Rooms Booked <span style="color:oklch(0.6 0.15 20)">*</span></label>
+                <select name="room_ids[]" multiple required style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main); height:120px">
                     @foreach($rooms as $room)
-                        <option value="{{ $room->id }}" {{ old('room_id') == $room->id ? 'selected' : '' }}>
+                        <option value="{{ $room->id }}" {{ in_array($room->id, old('room_ids', [])) ? 'selected' : '' }}>
                             Room {{ $room->room_number }} ({{ $room->room_type }})
                         </option>
                     @endforeach
                 </select>
-                @error('room_id') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
+                <span style="font-size:11px; color:var(--text-muted); margin-top:-4px;">Hold Ctrl (Windows) or Command (Mac) to select multiple rooms</span>
+                @error('room_ids') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
             </div>
 
             <div style="display:flex; flex-direction:column; gap:8px">
