@@ -13,7 +13,7 @@
             @csrf
             @method('PUT')
             
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div style="display:flex; flex-direction:column; gap:8px">
                     <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Receipt Date <span style="color:oklch(0.6 0.15 20)">*</span></label>
                     <input type="date" name="date" value="{{ old('date', $advance->date) }}" required style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
@@ -30,6 +30,19 @@
                     <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Amount Received (₹) <span style="color:oklch(0.6 0.15 20)">*</span></label>
                     <input type="number" step="0.01" name="amount" value="{{ old('amount', $advance->amount) }}" required placeholder="0.00" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
                     @error('amount') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:8px">
+                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Payment Method</label>
+                    <select name="payment_method_id" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                        <option value="">Select Payment Method</option>
+                        @foreach($accounts as $account)
+                            <option value="{{ $account->id }}" {{ old('payment_method_id', $advance->payment_method_id) == $account->id ? 'selected' : '' }}>
+                                {{ $account->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('payment_method_id') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
                 </div>
             </div>
 

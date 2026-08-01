@@ -4,20 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Models\Advance;
 use App\Models\Room;
+use App\Models\Account;
 use Illuminate\Http\Request;
 
 class AdvanceController extends Controller
 {
     public function index()
     {
-        $advances = Advance::with('rooms')->latest()->paginate(20);
+        $advances = Advance::with(['rooms', 'paymentMethod'])->latest()->paginate(20);
         return view('advances.index', compact('advances'));
     }
 
     public function create()
     {
         $rooms = Room::orderBy('room_number')->get();
-        return view('advances.create', compact('rooms'));
+        $accounts = Account::all();
+        return view('advances.create', compact('rooms', 'accounts'));
     }
 
     public function store(Request $request)
@@ -29,6 +31,7 @@ class AdvanceController extends Controller
             'room_ids.*' => 'exists:rooms,id',
             'customer_name' => 'required|string|max:255',
             'amount' => 'required|numeric|min:0.01',
+            'payment_method_id' => 'nullable|exists:accounts,id',
         ]);
 
         $advance = Advance::create(collect($validated)->except('room_ids')->toArray());
@@ -41,7 +44,8 @@ class AdvanceController extends Controller
     {
         $advance->load('rooms');
         $rooms = Room::orderBy('room_number')->get();
-        return view('advances.edit', compact('advance', 'rooms'));
+        $accounts = Account::all();
+        return view('advances.edit', compact('advance', 'rooms', 'accounts'));
     }
 
     public function update(Request $request, Advance $advance)
@@ -53,6 +57,7 @@ class AdvanceController extends Controller
             'room_ids.*' => 'exists:rooms,id',
             'customer_name' => 'required|string|max:255',
             'amount' => 'required|numeric|min:0.01',
+            'payment_method_id' => 'nullable|exists:accounts,id',
         ]);
 
         $advance->update(collect($validated)->except('room_ids')->toArray());

@@ -25,7 +25,7 @@
                         <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Dates</th>
                         <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Room</th>
                         <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Customer Name</th>
-                        <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Amount (₹)</th>
+                        <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Amount & Method</th>
                         <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Action</th>
                     </tr>
                 </thead>
@@ -52,8 +52,11 @@
                                 @endif
                             </div>
                         </td>
-                        <td style="padding:12px 16px; text-align:right; font-weight:500; font-variant-numeric:tabular-nums; color:var(--accent)">
-                            ₹{{ number_format($advance->amount, 2) }}
+                        <td style="padding:12px 16px; text-align:right">
+                            <div style="font-weight:500; font-variant-numeric:tabular-nums; color:var(--accent); font-size:14px">₹{{ number_format($advance->amount, 2) }}</div>
+                            @if($advance->paymentMethod)
+                                <div style="font-size:11px; color:var(--text-muted); margin-top:4px">{{ $advance->paymentMethod->name }}</div>
+                            @endif
                         </td>
                         <td style="padding:12px 16px; text-align:right">
                             <div style="display:flex; gap:8px; justify-content:flex-end">
