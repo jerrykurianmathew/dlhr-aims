@@ -4,20 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\Account;
 use Illuminate\Http\Request;
 
 class ExpenseController extends Controller
 {
     public function index()
     {
-        $expenses = Expense::with('category')->latest()->paginate(20);
+        $expenses = Expense::with(['category', 'paymentMethod'])->latest()->paginate(20);
         return view('expenses.index', compact('expenses'));
     }
 
     public function create()
     {
         $categories = ExpenseCategory::all();
-        return view('expenses.create', compact('categories'));
+        $accounts = Account::all();
+        return view('expenses.create', compact('categories', 'accounts'));
     }
 
     public function store(Request $request)
@@ -26,6 +28,7 @@ class ExpenseController extends Controller
             'date' => 'required|date',
             'expense_category_id' => 'required|exists:expense_categories,id',
             'amount' => 'required|numeric|min:0.01',
+            'payment_method_id' => 'nullable|exists:accounts,id',
             'notes' => 'nullable|string',
             'receipt_image' => 'nullable|image|max:2048',
         ]);
@@ -42,7 +45,8 @@ class ExpenseController extends Controller
     public function edit(Expense $expense)
     {
         $categories = ExpenseCategory::all();
-        return view('expenses.edit', compact('expense', 'categories'));
+        $accounts = Account::all();
+        return view('expenses.edit', compact('expense', 'categories', 'accounts'));
     }
 
     public function update(Request $request, Expense $expense)
@@ -51,6 +55,7 @@ class ExpenseController extends Controller
             'date' => 'required|date',
             'expense_category_id' => 'required|exists:expense_categories,id',
             'amount' => 'required|numeric|min:0.01',
+            'payment_method_id' => 'nullable|exists:accounts,id',
             'notes' => 'nullable|string',
             'receipt_image' => 'nullable|image|max:2048',
         ]);

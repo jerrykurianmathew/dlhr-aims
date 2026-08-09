@@ -15,4 +15,9 @@ class Expense extends Model
     {
         return $this->belongsTo(ExpenseCategory::class, 'expense_category_id');
     }
+
+    public function paymentMethod()
+    {
+        return $this->belongsTo(Account::class, 'payment_method_id');
+    }
 }

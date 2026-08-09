@@ -28,6 +28,7 @@
                         <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
                         <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Date</th>
                         <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Category</th>
+                        <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Payment Method</th>
                         <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Notes</th>
                         <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Amount</th>
                         <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Action</th>
@@ -42,6 +43,9 @@
                             <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:var(--border-light); font-size:11px; font-weight:500">
                                 {{ $expense->category->name }}
                             </span>
+                        </td>
+                        <td style="padding:12px 16px">
+                            {{ $expense->paymentMethod ? $expense->paymentMethod->name : '-' }}
                         </td>
                         <td style="padding:12px 16px; max-width:300px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">
                             {{ $expense->notes ?? '-' }}
@@ -61,7 +65,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" style="padding:32px 16px; text-align:center; color:var(--text-muted)">
+                        <td colspan="7" style="padding:32px 16px; text-align:center; color:var(--text-muted)">
                             No expenses recorded yet. <a href="{{ route('expenses.create') }}" style="color:var(--accent); text-decoration:none">Create one</a>
                         </td>
                     </tr>
