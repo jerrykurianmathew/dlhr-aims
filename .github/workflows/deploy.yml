@@ -59,11 +59,11 @@ jobs:
       - name: Upload ZIP via curl FTP
         run: |
           echo "Uploading deploy.zip..."
-          curl -T ftp_upload/deploy.zip ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/deploy.zip --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
+          curl -T ftp_upload/deploy.zip ftp://${{ secrets.FTP_SERVER }}/domains/dreamlandhillresidency.com/public_html/aims/deploy.zip --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
           echo "Uploading .htaccess to fix redirects..."
-          curl -T .htaccess ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/.htaccess --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
+          curl -T .htaccess ftp://${{ secrets.FTP_SERVER }}/domains/dreamlandhillresidency.com/public_html/aims/.htaccess --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
           echo "Uploading extract_build.php..."
-          curl -T ftp_upload/extract_build.php ftp://${{ secrets.FTP_SERVER }}/public_html/aims-dreamlandhillresidency-com/extract_build.php --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
+          curl -T ftp_upload/extract_build.php ftp://${{ secrets.FTP_SERVER }}/domains/dreamlandhillresidency.com/public_html/aims/extract_build.php --user "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" --ftp-pasv
 
       - name: Extract on Server
         run: |
