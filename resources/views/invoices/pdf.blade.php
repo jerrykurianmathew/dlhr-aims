@@ -31,14 +31,16 @@
         }
         .company-info h1 {
             margin: 0;
-            font-size: 20px;
-            color: #4a4a4a;
+            font-size: 22px;
+            color: #1a202c;
+            font-family: 'Source Serif 4', Georgia, serif;
             white-space: nowrap;
         }
         .company-info p {
             margin: 4px 0 0;
-            font-size: 11px;
+            font-size: 12px;
             color: #666;
+            line-height: 1.5;
         }
         .invoice-info {
             text-align: right;
@@ -130,7 +132,7 @@
                 @endif
             </td>
             <td style="width: 50%" class="company-info">
-                <h1>{{ strtoupper(\App\Models\Setting::get('property_name', 'DREAM LAND HILL RESIDENCY')) }}</h1>
+                <h1>{{ \App\Models\Setting::get('property_name', 'Dream Land Hill Residency') }}</h1>
                 @php $address = \App\Models\Setting::get('property_address'); @endphp
                 @if($address)
                     <p>{!! nl2br(e($address)) !!}</p>
@@ -147,20 +149,20 @@
                         @if($phone)Phone: {{ $phone }}@endif
                         @if($phone && $email) | @endif
                         @if($email)Email: {{ $email }}@endif
-                        @if($gst)<br>GSTIN: {{ $gst }}@endif
+                        @if($gst)<br><strong>GSTIN: {{ $gst }}</strong>@endif
                     </p>
                 @endif
             </td>
             <td style="width: 35%" class="invoice-info">
-                <div class="title">Invoice</div>
+                <div class="title">INVOICE</div>
                 <div style="margin-top: 8px;">
-                    <strong>Inv No:</strong> {{ $invoice->invoice_number }}<br>
-                    <strong>Date:</strong> {{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d M Y') }}
+                    <strong>Inv&nbsp;No:</strong>&nbsp;{{ $invoice->invoice_number }}<br>
+                    <strong>Date:</strong>&nbsp;{{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d M Y') }}
                     @if($invoice->check_in_date)
-                        <br><strong>Check-in:</strong> {{ \Carbon\Carbon::parse($invoice->check_in_date)->format('d M Y') }}
+                        <br><strong>Check-in:</strong>&nbsp;{{ \Carbon\Carbon::parse($invoice->check_in_date)->format('d M Y') }}
                     @endif
                     @if($invoice->check_out_date)
-                        <br><strong>Check-out:</strong> {{ \Carbon\Carbon::parse($invoice->check_out_date)->format('d M Y') }}
+                        <br><strong>Check-out:</strong>&nbsp;{{ \Carbon\Carbon::parse($invoice->check_out_date)->format('d M Y') }}
                     @endif
                 </div>
             </td>
