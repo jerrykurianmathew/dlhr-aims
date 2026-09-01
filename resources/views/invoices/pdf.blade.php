@@ -42,6 +42,7 @@
         }
         .invoice-info {
             text-align: right;
+            white-space: nowrap;
         }
         .invoice-info .title {
             font-size: 24px;
@@ -128,7 +129,7 @@
                     <img src="{{ public_path($logo) }}" class="logo">
                 @endif
             </td>
-            <td style="width: 55%" class="company-info">
+            <td style="width: 50%" class="company-info">
                 <h1>{{ strtoupper(\App\Models\Setting::get('property_name', 'DREAM LAND HILL RESIDENCY')) }}</h1>
                 @php $address = \App\Models\Setting::get('property_address'); @endphp
                 @if($address)
@@ -146,12 +147,11 @@
                         @if($phone)Phone: {{ $phone }}@endif
                         @if($phone && $email) | @endif
                         @if($email)Email: {{ $email }}@endif
-                        @if(($phone || $email) && $gst) | @endif
-                        @if($gst)GSTIN: {{ $gst }}@endif
+                        @if($gst)<br>GSTIN: {{ $gst }}@endif
                     </p>
                 @endif
             </td>
-            <td style="width: 30%" class="invoice-info">
+            <td style="width: 35%" class="invoice-info">
                 <div class="title">Invoice</div>
                 <div style="margin-top: 8px;">
                     <strong>Inv No:</strong> {{ $invoice->invoice_number }}<br>
