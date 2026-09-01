@@ -123,14 +123,33 @@
     <table class="header">
         <tr>
             <td style="width: 15%">
-                @if(file_exists(public_path('images/logo.png')))
-                    <img src="{{ public_path('images/logo.png') }}" class="logo">
+                @php $logo = \App\Models\Setting::get('property_logo', 'images/logo.png'); @endphp
+                @if($logo && file_exists(public_path($logo)))
+                    <img src="{{ public_path($logo) }}" class="logo">
                 @endif
             </td>
             <td style="width: 55%" class="company-info">
-                <h1>DREAM LAND HILL RESIDENCY</h1>
-                <p>123 Resort Road, Hill Station, Kerala 685565</p>
-                <p>Phone: +91 98765 43210 | GSTIN: 32ABCDE1234F1Z5</p>
+                <h1>{{ strtoupper(\App\Models\Setting::get('property_name', 'DREAM LAND HILL RESIDENCY')) }}</h1>
+                @php $address = \App\Models\Setting::get('property_address'); @endphp
+                @if($address)
+                    <p>{!! nl2br(e($address)) !!}</p>
+                @else
+                    <p>Munnar, Kerala</p>
+                @endif
+                @php 
+                    $phone = \App\Models\Setting::get('property_phone');
+                    $email = \App\Models\Setting::get('property_email');
+                    $gst = \App\Models\Setting::get('property_gst');
+                @endphp
+                @if($phone || $email || $gst)
+                    <p>
+                        @if($phone)Phone: {{ $phone }}@endif
+                        @if($phone && $email) | @endif
+                        @if($email)Email: {{ $email }}@endif
+                        @if(($phone || $email) && $gst) | @endif
+                        @if($gst)GSTIN: {{ $gst }}@endif
+                    </p>
+                @endif
             </td>
             <td style="width: 30%" class="invoice-info">
                 <div class="title">Invoice</div>
