@@ -147,24 +147,36 @@
                 @if($phone || $email || $gst)
                     <p>
                         @if($phone)Phone: {{ $phone }}@endif
-                        @if($phone && $email) | @endif
-                        @if($email)Email: {{ $email }}@endif
+                        @if($email)<br>Email: {{ $email }}@endif
                         @if($gst)<br><strong>GSTIN: {{ $gst }}</strong>@endif
                     </p>
                 @endif
             </td>
             <td style="width: 35%" class="invoice-info">
                 <div class="title">INVOICE</div>
-                <div style="margin-top: 8px;">
-                    <strong>Inv&nbsp;No:</strong>&nbsp;{{ $invoice->invoice_number }}<br>
-                    <strong>Date:</strong>&nbsp;{{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d M Y') }}
+                <table style="float: right; margin-top: 8px; border-collapse: collapse;" cellpadding="0" cellspacing="0">
+                    <tr>
+                        <td style="text-align: right; padding-bottom: 3px;"><strong>Inv&nbsp;No:</strong></td>
+                        <td style="text-align: right; padding-bottom: 3px; padding-left: 6px; white-space: nowrap;">{{ $invoice->invoice_number }}</td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: right; padding-bottom: 3px;"><strong>Date:</strong></td>
+                        <td style="text-align: right; padding-bottom: 3px; padding-left: 6px; white-space: nowrap;">{{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d M Y') }}</td>
+                    </tr>
                     @if($invoice->check_in_date)
-                        <br><strong>Check-in:</strong>&nbsp;{{ \Carbon\Carbon::parse($invoice->check_in_date)->format('d M Y') }}
+                    <tr>
+                        <td style="text-align: right; padding-bottom: 3px;"><strong>Check-in:</strong></td>
+                        <td style="text-align: right; padding-bottom: 3px; padding-left: 6px; white-space: nowrap;">{{ \Carbon\Carbon::parse($invoice->check_in_date)->format('d M Y') }}</td>
+                    </tr>
                     @endif
                     @if($invoice->check_out_date)
-                        <br><strong>Check-out:</strong>&nbsp;{{ \Carbon\Carbon::parse($invoice->check_out_date)->format('d M Y') }}
+                    <tr>
+                        <td style="text-align: right; padding-bottom: 3px;"><strong>Check-out:</strong></td>
+                        <td style="text-align: right; padding-bottom: 3px; padding-left: 6px; white-space: nowrap;">{{ \Carbon\Carbon::parse($invoice->check_out_date)->format('d M Y') }}</td>
+                    </tr>
                     @endif
-                </div>
+                </table>
+                <div style="clear: both;"></div>
             </td>
         </tr>
     </table>
