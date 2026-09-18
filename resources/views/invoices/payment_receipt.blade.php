@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <title>Payment Receipt - {{ $invoice->invoice_number }}</title>
     <style>
-        body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; margin: 0; padding: 20px; color: #333; }
+        body { font-family: 'DejaVu Sans', sans-serif; margin: 0; padding: 20px; color: #333; }
         .header { text-align: center; margin-bottom: 40px; border-bottom: 2px solid #ddd; padding-bottom: 20px; }
         .header h1 { margin: 0; font-size: 28px; color: #222; }
         .header p { margin: 5px 0 0; color: #666; font-size: 14px; }
@@ -96,7 +96,7 @@
 
     <div style="float: right; text-align: right; margin-top: 20px; padding: 20px; background: #fdfdfd; border: 1px solid #eee; border-radius: 4px; min-width: 250px;">
         <div style="font-size: 14px; color: #666; margin-bottom: 5px;">Total Amount Received</div>
-        <div class="amount-highlight">₹{{ number_format($payment->amount, 2) }}</div>
+        <div class="amount-highlight">&#8377;{{ number_format($payment->amount, 2) }}</div>
     </div>
     <div style="clear: both;"></div>
 
