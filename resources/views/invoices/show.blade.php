@@ -264,15 +264,15 @@
                 @csrf
                 <div style="margin-bottom:15px">
                     <label style="display:block; margin-bottom:5px; font-weight:500; font-size:13px">Amount (₹)</label>
-                    <input type="number" name="amount" step="0.01" min="0.01" value="{{ $invoice->balance_due }}" required style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px">
+                    <input type="number" name="amount" step="0.01" min="0.01" value="{{ $invoice->balance_due }}" required style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-body); color:var(--text-main)">
                 </div>
                 <div style="margin-bottom:15px">
                     <label style="display:block; margin-bottom:5px; font-weight:500; font-size:13px">Date</label>
-                    <input type="date" name="payment_date" value="{{ date('Y-m-d') }}" required style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px">
+                    <input type="date" name="payment_date" value="{{ date('Y-m-d') }}" required style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-body); color:var(--text-main)">
                 </div>
                 <div style="margin-bottom:15px">
                     <label style="display:block; margin-bottom:5px; font-weight:500; font-size:13px">Payment Method</label>
-                    <select name="payment_method_id" style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px">
+                    <select name="payment_method_id" style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-body); color:var(--text-main)">
                         <option value="">Select Method</option>
                         @foreach(\App\Models\Account::all() as $account)
                             <option value="{{ $account->id }}">{{ $account->name }}</option>
@@ -281,10 +281,10 @@
                 </div>
                 <div style="margin-bottom:25px">
                     <label style="display:block; margin-bottom:5px; font-weight:500; font-size:13px">Notes</label>
-                    <input type="text" name="notes" placeholder="Transaction ID, Cheque No, etc." style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px">
+                    <input type="text" name="notes" placeholder="Transaction ID, Cheque No, etc." style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-body); color:var(--text-main)">
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:10px">
-                    <button type="button" onclick="document.getElementById('addPaymentModal').style.display='none'" style="padding:8px 14px; background:transparent; border:1px solid var(--border-color); cursor:pointer; border-radius:2px">Cancel</button>
+                    <button type="button" onclick="document.getElementById('addPaymentModal').style.display='none'" style="padding:8px 14px; background:transparent; border:1px solid var(--border-color); cursor:pointer; border-radius:2px; color:var(--text-main)">Cancel</button>
                     <button type="submit" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; cursor:pointer; border-radius:2px">Save Payment</button>
                 </div>
             </form>
