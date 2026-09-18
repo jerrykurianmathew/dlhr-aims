@@ -273,9 +273,9 @@
                 <div style="margin-bottom:15px">
                     <label style="display:block; margin-bottom:5px; font-weight:500; font-size:13px">Payment Method</label>
                     <select name="payment_method_id" style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-body); color:var(--text-main)">
-                        <option value="">Select Method</option>
+                        <option value="" style="background:var(--bg-card); color:var(--text-main)">Select Method</option>
                         @foreach(\App\Models\Account::all() as $account)
-                            <option value="{{ $account->id }}">{{ $account->name }}</option>
+                            <option value="{{ $account->id }}" style="background:var(--bg-card); color:var(--text-main)">{{ $account->name }}</option>
                         @endforeach
                     </select>
                 </div>
