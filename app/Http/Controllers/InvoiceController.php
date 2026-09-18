@@ -164,7 +164,7 @@ class InvoiceController extends Controller
 
     public function show(Invoice $invoice)
     {
-        $invoice->load(['client', 'items.room', 'items.gstRate']);
+        $invoice->load(['client', 'items.room', 'items.gstRate', 'payments.account']);
         return view('invoices.show', compact('invoice'));
     }
 
@@ -286,7 +286,9 @@ class InvoiceController extends Controller
             
             $paymentAmount = (float)($validated['payment_amount'] ?? 0);
             $splitPaymentAmount = (float)($validated['split_payment_amount'] ?? 0);
-            $balanceDue = max(0, $totalAmount - (float)($validated['advance_paid'] ?? 0) - $paymentAmount - $splitPaymentAmount);
+            
+            $totalPayments = $invoice->payments()->sum('amount');
+            $balanceDue = max(0, $totalAmount - (float)($validated['advance_paid'] ?? 0) - $paymentAmount - $splitPaymentAmount - $totalPayments);
 
             $invoice->update([
                 'taxable_amount' => $totalTaxable,
@@ -324,7 +326,7 @@ class InvoiceController extends Controller
 
     public function download(Invoice $invoice)
     {
-        $invoice->load(['client', 'items.room', 'items.gstRate']);
+        $invoice->load(['client', 'items.room', 'items.gstRate', 'payments.account']);
         
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.pdf', compact('invoice'));
         

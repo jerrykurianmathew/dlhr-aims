@@ -184,6 +184,16 @@
                 </tr>
                 @endif
 
+                @foreach($invoice->payments as $payment)
+                <tr class="noprint">
+                    <td style="padding:6px 12px; color:var(--text-muted)">
+                        Payment on {{ \Carbon\Carbon::parse($payment->payment_date)->format('d M Y') }}
+                        @if($payment->account) ({{ $payment->account->name }}) @endif
+                    </td>
+                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">- ₹{{ number_format($payment->amount, 2) }}</td>
+                </tr>
+                @endforeach
+
                 <tr class="noprint" style="background:var(--hover-bg)">
                     <td style="padding:10px 12px; font-weight:600; color:var(--text-main)">Balance Due (After Payments)</td>
                     <td style="padding:10px 12px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->balance_due, 2) }}</td>
@@ -200,6 +210,84 @@
 
         <div style="margin-top:60px; text-align:center; font-size:12px; color:var(--text-muted); border-top:1px solid var(--border-color); padding-top:20px">
             This is a computer-generated invoice and does not require a physical signature.
+        </div>
+    </div>
+
+    <!-- Payments Section -->
+    <div style="max-width:800px; margin:40px auto; background:var(--bg-card); padding:40px; box-shadow:0 1px 3px rgba(0,0,0,0.1)" class="noprint">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px">
+            <h2 style="margin:0; font-family:'Source Serif 4',serif; font-size:20px; font-weight:600">Payment History</h2>
+            <button onclick="document.getElementById('addPaymentModal').style.display='flex'" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Add Payment</button>
+        </div>
+
+        @if($invoice->payments->count() > 0)
+        <table style="width:100%; border-collapse:collapse; font-size:13.5px">
+            <thead>
+                <tr style="border-bottom:1px solid var(--text-main)">
+                    <th style="padding:10px 12px; text-align:left; font-weight:600">Date</th>
+                    <th style="padding:10px 12px; text-align:left; font-weight:600">Method</th>
+                    <th style="padding:10px 12px; text-align:left; font-weight:600">Notes</th>
+                    <th style="padding:10px 12px; text-align:right; font-weight:600">Amount</th>
+                    <th style="padding:10px 12px; text-align:right; font-weight:600">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($invoice->payments as $payment)
+                <tr style="border-bottom:1px solid var(--border-color)">
+                    <td style="padding:12px">{{ \Carbon\Carbon::parse($payment->payment_date)->format('d M Y') }}</td>
+                    <td style="padding:12px">{{ $payment->account->name ?? 'N/A' }}</td>
+                    <td style="padding:12px">{{ $payment->notes }}</td>
+                    <td style="padding:12px; text-align:right; font-variant-numeric:tabular-nums; font-weight:500">₹{{ number_format($payment->amount, 2) }}</td>
+                    <td style="padding:12px; text-align:right">
+                        <a href="{{ route('invoices.payments.receipt', [$invoice, $payment]) }}" style="margin-right:10px; color:var(--text-main); text-decoration:none; font-size:12px">Receipt PDF</a>
+                        <form action="{{ route('invoices.payments.destroy', [$invoice, $payment]) }}" method="POST" onsubmit="return confirm('Delete this payment?');" style="display:inline">
+                            @csrf @method('DELETE')
+                            <button type="submit" style="background:none; border:none; color:oklch(0.6 0.15 20); font-size:12px; cursor:pointer">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+        @else
+        <div style="text-align:center; padding:20px; color:var(--text-muted); font-size:14px; border:1px dashed var(--border-color)">
+            No additional payments recorded.
+        </div>
+        @endif
+    </div>
+
+    <!-- Add Payment Modal -->
+    <div id="addPaymentModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:999; align-items:center; justify-content:center" class="noprint">
+        <div style="background:var(--bg-card); padding:30px; border-radius:4px; max-width:500px; width:100%">
+            <h3 style="margin-top:0; font-family:'Source Serif 4',serif; font-size:20px; margin-bottom:20px">Add Payment</h3>
+            <form action="{{ route('invoices.payments.store', $invoice) }}" method="POST">
+                @csrf
+                <div style="margin-bottom:15px">
+                    <label style="display:block; margin-bottom:5px; font-weight:500; font-size:13px">Amount (₹)</label>
+                    <input type="number" name="amount" step="0.01" min="0.01" value="{{ $invoice->balance_due }}" required style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px">
+                </div>
+                <div style="margin-bottom:15px">
+                    <label style="display:block; margin-bottom:5px; font-weight:500; font-size:13px">Date</label>
+                    <input type="date" name="payment_date" value="{{ date('Y-m-d') }}" required style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px">
+                </div>
+                <div style="margin-bottom:15px">
+                    <label style="display:block; margin-bottom:5px; font-weight:500; font-size:13px">Payment Method</label>
+                    <select name="payment_method_id" style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px">
+                        <option value="">Select Method</option>
+                        @foreach(\App\Models\Account::all() as $account)
+                            <option value="{{ $account->id }}">{{ $account->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div style="margin-bottom:25px">
+                    <label style="display:block; margin-bottom:5px; font-weight:500; font-size:13px">Notes</label>
+                    <input type="text" name="notes" placeholder="Transaction ID, Cheque No, etc." style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px">
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:10px">
+                    <button type="button" onclick="document.getElementById('addPaymentModal').style.display='none'" style="padding:8px 14px; background:transparent; border:1px solid var(--border-color); cursor:pointer; border-radius:2px">Cancel</button>
+                    <button type="submit" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; cursor:pointer; border-radius:2px">Save Payment</button>
+                </div>
+            </form>
         </div>
     </div>
 </x-app-layout>

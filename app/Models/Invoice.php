@@ -22,4 +22,9 @@ class Invoice extends Model
     {
         return $this->hasMany(Advance::class);
     }
+
+    public function payments()
+    {
+        return $this->hasMany(InvoicePayment::class);
+    }
 }

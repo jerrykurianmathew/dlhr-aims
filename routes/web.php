@@ -17,6 +17,12 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/invoices/{invoice}/download', [App\Http\Controllers\InvoiceController::class, 'download'])->name('invoices.download');
     Route::post('invoices/bulk-delete', [App\Http\Controllers\InvoiceController::class, 'bulkDelete'])->name('invoices.bulk-delete');
+    
+    // Invoice payments routes
+    Route::post('invoices/{invoice}/payments', [App\Http\Controllers\InvoicePaymentController::class, 'store'])->name('invoices.payments.store');
+    Route::delete('invoices/{invoice}/payments/{payment}', [App\Http\Controllers\InvoicePaymentController::class, 'destroy'])->name('invoices.payments.destroy');
+    Route::get('invoices/{invoice}/payments/{payment}/receipt', [App\Http\Controllers\InvoicePaymentController::class, 'downloadReceipt'])->name('invoices.payments.receipt');
+    
     Route::resource('invoices', App\Http\Controllers\InvoiceController::class);
     
     Route::post('clients/bulk-delete', [App\Http\Controllers\ClientController::class, 'bulkDelete'])->name('clients.bulk-delete');

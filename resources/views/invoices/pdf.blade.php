@@ -269,9 +269,36 @@
         </tr>
         @endif
 
+        @if($invoice->split_payment_amount > 0)
+        <tr>
+            <td style="color: #666;">
+                Split Payment @if($invoice->split_payment_method_id) ({{ \App\Models\Account::find($invoice->split_payment_method_id)->name ?? '' }}) @endif
+            </td>
+            <td class="text-right">- {{ number_format($invoice->split_payment_amount, 2) }}</td>
+        </tr>
+        @endif
+        @if($invoice->payment_amount > 0)
+        <tr>
+            <td style="color: #666;">
+                Payment @if($invoice->payment_method_id) ({{ \App\Models\Account::find($invoice->payment_method_id)->name ?? '' }}) @endif
+            </td>
+            <td class="text-right">- {{ number_format($invoice->payment_amount, 2) }}</td>
+        </tr>
+        @endif
+
+        @foreach($invoice->payments as $payment)
+        <tr>
+            <td style="color: #666;">
+                Payment on {{ \Carbon\Carbon::parse($payment->payment_date)->format('d M Y') }}
+                @if($payment->account) ({{ $payment->account->name }}) @endif
+            </td>
+            <td class="text-right">- {{ number_format($payment->amount, 2) }}</td>
+        </tr>
+        @endforeach
+
         <tr class="balance-due">
             <td>Balance Due</td>
-            <td class="text-right">{{ number_format($invoice->total_amount - $invoice->advance_paid, 2) }}</td>
+            <td class="text-right">{{ number_format($invoice->balance_due, 2) }}</td>
         </tr>
     </table>
 
