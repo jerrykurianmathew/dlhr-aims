@@ -40,14 +40,29 @@
                             </div>
                         </div>
 
-                        <div style="display:flex; flex-direction:column; gap:6px">
-                            <label style="font-size:12px; font-weight:500">Client *</label>
-                            <select name="client_id" required style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
-                                <option value="">Select a client...</option>
-                                @foreach($clients as $client)
-                                    <option value="{{ $client->id }}">{{ $client->name }} ({{ $client->phone ?? $client->email }})</option>
-                                @endforeach
-                            </select>
+                        <div style="display:flex; flex-direction:column; gap:8px">
+                            <div style="display:flex; justify-content:space-between; align-items:center">
+                                <label style="font-size:12px; font-weight:500">Client *</label>
+                                <div style="display:flex; gap:8px; font-size:11px">
+                                    <button type="button" @click="clientMode = 'select'" :style="clientMode === 'select' ? 'font-weight:600; color:var(--text-main); text-decoration:underline' : 'color:var(--text-muted)'" style="background:none; border:none; padding:0; cursor:pointer">Select Existing</button>
+                                    <span style="color:var(--border-color)">|</span>
+                                    <button type="button" @click="clientMode = 'custom'" :style="clientMode === 'custom' ? 'font-weight:600; color:var(--text-main); text-decoration:underline' : 'color:var(--text-muted)'" style="background:none; border:none; padding:0; cursor:pointer">+ Quick One-Time Client</button>
+                                </div>
+                            </div>
+
+                            <div x-show="clientMode === 'select'">
+                                <select name="client_id" :disabled="clientMode !== 'select'" :required="clientMode === 'select'" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); width:100%">
+                                    <option value="">Select a client...</option>
+                                    @foreach($clients as $client)
+                                        <option value="{{ $client->id }}" {{ old('client_id') == $client->id ? 'selected' : '' }}>{{ $client->name }} ({{ $client->phone ?? $client->email }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div x-show="clientMode === 'custom'" style="display:flex; flex-direction:column; gap:4px">
+                                <input type="text" name="client_name" :disabled="clientMode !== 'custom'" :required="clientMode === 'custom'" placeholder="Enter client / guest name" value="{{ old('client_name') }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); width:100%">
+                                <span style="font-size:11px; color:var(--text-muted)">One-time client name for this invoice. Will not be saved into client directory.</span>
+                            </div>
                         </div>
                     </div>
 
@@ -273,6 +288,7 @@
 
         function invoiceBuilder() {
             return {
+                clientMode: '{{ old('client_name') ? 'custom' : 'select' }}',
                 invoice_date: '{{ date('Y-m-d') }}',
                 applicableAdvances: [],
                 appliedAdvanceIds: [],

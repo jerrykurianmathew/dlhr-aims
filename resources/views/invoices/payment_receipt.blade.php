@@ -39,10 +39,10 @@
             <td style="width: 50%; padding-right: 15px;">
                 <div class="info-block">
                     <h3 style="margin-top:0; color:#555; font-size:14px; text-transform:uppercase;">Received From:</h3>
-                    <strong>{{ $invoice->client->name }}</strong><br>
-                    @if($invoice->client->company_name){{ $invoice->client->company_name }}<br>@endif
-                    @if($invoice->client->phone)Phone: {{ $invoice->client->phone }}<br>@endif
-                    @if($invoice->client->email)Email: {{ $invoice->client->email }}@endif
+                    <strong>{{ $invoice->client?->name ?? $invoice->client_name ?? 'Guest' }}</strong><br>
+                    @if($invoice->client?->company_name){{ $invoice->client->company_name }}<br>@endif
+                    @if($invoice->client?->phone)Phone: {{ $invoice->client->phone }}<br>@endif
+                    @if($invoice->client?->email)Email: {{ $invoice->client->email }}@endif
                 </div>
             </td>
             <td style="width: 50%; padding-left: 15px;">

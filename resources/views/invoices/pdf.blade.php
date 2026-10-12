@@ -185,14 +185,14 @@
         <tr>
             <td class="bill-to">
                 <h4>Billed To:</h4>
-                <strong>{{ $invoice->client->name }}</strong><br>
-                @if($invoice->client->company_name){{ $invoice->client->company_name }}<br>@endif
-                @if($invoice->client->address){!! nl2br(e($invoice->client->address)) !!}<br>@endif
-                @if($invoice->client->phone)Phone: {{ $invoice->client->phone }}<br>@endif
-                @if($invoice->client->email)Email: {{ $invoice->client->email }}@endif
+                <strong>{{ $invoice->client?->name ?? $invoice->client_name ?? 'Guest' }}</strong><br>
+                @if($invoice->client?->company_name){{ $invoice->client->company_name }}<br>@endif
+                @if($invoice->client?->address){!! nl2br(e($invoice->client->address)) !!}<br>@endif
+                @if($invoice->client?->phone)Phone: {{ $invoice->client->phone }}<br>@endif
+                @if($invoice->client?->email)Email: {{ $invoice->client->email }}@endif
             </td>
             <td class="text-right">
-                @if($invoice->client->gst_number)
+                @if($invoice->client?->gst_number)
                     <h4 style="margin: 0 0 8px 0; font-size: 11px; color: #777; text-transform: uppercase;">Client GSTIN:</h4>
                     <strong>{{ $invoice->client->gst_number }}</strong>
                 @endif

@@ -76,14 +76,14 @@
         <div style="display:flex; justify-content:space-between; margin-bottom:30px; font-size:14px">
             <div style="flex:1">
                 <div style="font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; letter-spacing:0.05em">Billed To:</div>
-                <div style="font-weight:600; font-size:15px; margin-bottom:4px">{{ $invoice->client->name }}</div>
-                @if($invoice->client->company_name)<div>{{ $invoice->client->company_name }}</div>@endif
-                @if($invoice->client->address)<div style="white-space:pre-wrap; color:var(--text-muted)">{{ $invoice->client->address }}</div>@endif
-                @if($invoice->client->phone)<div>Phone: {{ $invoice->client->phone }}</div>@endif
-                @if($invoice->client->email)<div>Email: {{ $invoice->client->email }}</div>@endif
+                <div style="font-weight:600; font-size:15px; margin-bottom:4px">{{ $invoice->client?->name ?? $invoice->client_name ?? 'Guest' }}</div>
+                @if($invoice->client?->company_name)<div>{{ $invoice->client->company_name }}</div>@endif
+                @if($invoice->client?->address)<div style="white-space:pre-wrap; color:var(--text-muted)">{{ $invoice->client->address }}</div>@endif
+                @if($invoice->client?->phone)<div>Phone: {{ $invoice->client->phone }}</div>@endif
+                @if($invoice->client?->email)<div>Email: {{ $invoice->client->email }}</div>@endif
             </div>
             <div style="flex:1; text-align:right">
-                @if($invoice->client->gst_number)
+                @if($invoice->client?->gst_number)
                     <div style="font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; letter-spacing:0.05em">Client GSTIN:</div>
                     <div style="font-family:'IBM Plex Mono',monospace; font-weight:500">{{ $invoice->client->gst_number }}</div>
                 @endif

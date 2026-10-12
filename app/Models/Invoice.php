@@ -27,4 +27,9 @@ class Invoice extends Model
     {
         return $this->hasMany(InvoicePayment::class);
     }
+
+    public function getClientDisplayNameAttribute()
+    {
+        return $this->client?->name ?? $this->client_name ?? 'N/A';
+    }
 }

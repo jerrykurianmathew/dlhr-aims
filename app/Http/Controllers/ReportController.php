@@ -88,7 +88,7 @@ class ReportController extends Controller
         // GST Summary for CA (B2B vs B2C breakdown and Rate-wise breakdown)
         $gstSummary = \App\Models\InvoiceItem::join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->join('gst_rates', 'gst_rates.id', '=', 'invoice_items.gst_rate_id')
-            ->join('clients', 'clients.id', '=', 'invoices.client_id')
+            ->leftJoin('clients', 'clients.id', '=', 'invoices.client_id')
             ->whereBetween('invoices.invoice_date', [$startDate, $endDate])
             ->selectRaw('
                 gst_rates.rate_percentage,

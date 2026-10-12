@@ -88,7 +88,7 @@
                                         @foreach($recentInvoices as $invoice)
                                             <tr style="border-bottom:1px solid var(--border-color)">
                                                 <td style="padding:12px 18px"><a href="{{ route('invoices.show', $invoice) }}" style="color:var(--text-main); font-weight:500">{{ $invoice->invoice_number }}</a></td>
-                                                <td style="padding:12px 18px; color:var(--text-muted)">{{ $invoice->client->name }}</td>
+                                                <td style="padding:12px 18px; color:var(--text-muted)">{{ $invoice->client?->name ?? $invoice->client_name ?? '-' }}</td>
                                                 <td style="padding:12px 18px; font-family:'IBM Plex Mono',monospace; font-weight:500">₹{{ number_format($invoice->total_amount, 2) }}</td>
                                             </tr>
                                         @endforeach

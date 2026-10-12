@@ -32,7 +32,7 @@
                                 <a href="{{ route('invoices.show', $invoice) }}" style="text-decoration:none">{{ $invoice->invoice_number }}</a>
                             </td>
                             <td style="padding:12px 16px; font-variant-numeric:tabular-nums">{{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d/m/Y') }}</td>
-                            <td style="padding:12px 16px;">{{ $invoice->client->name ?? '-' }}</td>
+                            <td style="padding:12px 16px;">{{ $invoice->client?->name ?? $invoice->client_name ?? '-' }}</td>
                             <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; font-weight:600">{{ number_format($invoice->total_amount, 2) }}</td>
                             <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; color:{{ $invoice->balance_due > 0 ? 'oklch(0.6 0.15 20)' : 'var(--accent)' }}">{{ number_format($invoice->balance_due, 2) }}</td>
                             <td style="padding:12px 16px; text-align:right">
