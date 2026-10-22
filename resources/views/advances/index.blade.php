@@ -20,13 +20,13 @@
         <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow-x:auto">
             <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
                 <thead>
-                    <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                    <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
                         <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
-                        <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Dates</th>
-                        <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Room</th>
-                        <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Customer Name</th>
-                        <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Amount & Method</th>
-                        <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Action</th>
+                        <x-sortable-header column="date" title="Dates" defaultDirection="desc" :isDefault="true" />
+                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Room</th>
+                        <x-sortable-header column="customer_name" title="Customer Name" />
+                        <x-sortable-header column="amount" title="Amount & Method" align="right" defaultDirection="desc" />
+                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em; text-align:right">Action</th>
                     </tr>
                 </thead>
                 <tbody>

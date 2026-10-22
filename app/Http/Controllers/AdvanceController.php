@@ -9,9 +9,30 @@ use Illuminate\Http\Request;
 
 class AdvanceController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $advances = Advance::with(['rooms', 'paymentMethod'])->latest()->paginate(20);
+        $sort = $request->query('sort', 'date');
+        $direction = strtolower($request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $query = Advance::with(['rooms', 'paymentMethod']);
+
+        switch ($sort) {
+            case 'booking_date':
+                $query->orderBy('booking_date', $direction);
+                break;
+            case 'customer_name':
+                $query->orderBy('customer_name', $direction);
+                break;
+            case 'amount':
+                $query->orderBy('amount', $direction);
+                break;
+            case 'date':
+            default:
+                $query->orderBy('date', $direction)->orderBy('advances.id', $direction);
+                break;
+        }
+
+        $advances = $query->paginate(20)->withQueryString();
         return view('advances.index', compact('advances'));
     }
 

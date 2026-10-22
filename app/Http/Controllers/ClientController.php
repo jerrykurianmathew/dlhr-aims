@@ -7,9 +7,32 @@ use Illuminate\Http\Request;
 
 class ClientController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $clients = Client::latest()->paginate(20);
+        $sort = $request->query('sort', 'name');
+        $direction = strtolower($request->query('direction', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+        $query = Client::query();
+
+        switch ($sort) {
+            case 'contact':
+            case 'phone':
+                $query->orderBy('phone', $direction)->orderBy('email', $direction);
+                break;
+            case 'email':
+                $query->orderBy('email', $direction);
+                break;
+            case 'company':
+            case 'company_name':
+                $query->orderBy('company_name', $direction);
+                break;
+            case 'name':
+            default:
+                $query->orderBy('name', $direction)->orderBy('id', $direction);
+                break;
+        }
+
+        $clients = $query->paginate(20)->withQueryString();
         return view('clients.index', compact('clients'));
     }
 

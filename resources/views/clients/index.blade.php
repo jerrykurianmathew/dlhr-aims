@@ -16,9 +16,9 @@
                 <thead>
                     <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
                         <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Name</th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Contact</th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Company / GST</th>
+                        <x-sortable-header column="name" title="Name" :isDefault="true" />
+                        <x-sortable-header column="contact" title="Contact" />
+                        <x-sortable-header column="company" title="Company / GST" />
                         <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em; text-align:right">Actions</th>
                     </tr>
                 </thead>

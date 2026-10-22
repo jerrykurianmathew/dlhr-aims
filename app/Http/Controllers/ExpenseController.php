@@ -9,9 +9,37 @@ use Illuminate\Http\Request;
 
 class ExpenseController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $expenses = Expense::with(['category', 'paymentMethod'])->latest()->paginate(20);
+        $sort = $request->query('sort', 'date');
+        $direction = strtolower($request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $query = Expense::with(['category', 'paymentMethod']);
+
+        switch ($sort) {
+            case 'category':
+                $query->leftJoin('expense_categories', 'expenses.expense_category_id', '=', 'expense_categories.id')
+                      ->select('expenses.*')
+                      ->orderBy('expense_categories.name', $direction);
+                break;
+            case 'payment_method':
+                $query->leftJoin('accounts', 'expenses.payment_method_id', '=', 'accounts.id')
+                      ->select('expenses.*')
+                      ->orderBy('accounts.name', $direction);
+                break;
+            case 'notes':
+                $query->orderBy('notes', $direction);
+                break;
+            case 'amount':
+                $query->orderBy('amount', $direction);
+                break;
+            case 'date':
+            default:
+                $query->orderBy('date', $direction)->orderBy('expenses.id', $direction);
+                break;
+        }
+
+        $expenses = $query->paginate(20)->withQueryString();
         return view('expenses.index', compact('expenses'));
     }
 

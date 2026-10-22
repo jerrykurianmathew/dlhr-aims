@@ -16,10 +16,10 @@
                 <thead>
                     <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
                         <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Room Number</th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Type</th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Base Rate (₹)</th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Status</th>
+                        <x-sortable-header column="room_number" title="Room Number" :isDefault="true" />
+                        <x-sortable-header column="room_type" title="Type" />
+                        <x-sortable-header column="base_rate" title="Base Rate (₹)" defaultDirection="desc" />
+                        <x-sortable-header column="status" title="Status" />
                         <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em; text-align:right">Actions</th>
                     </tr>
                 </thead>

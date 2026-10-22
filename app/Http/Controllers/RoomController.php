@@ -7,9 +7,30 @@ use Illuminate\Http\Request;
 
 class RoomController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $rooms = Room::latest()->paginate(20);
+        $sort = $request->query('sort', 'room_number');
+        $direction = strtolower($request->query('direction', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+        $query = Room::query();
+
+        switch ($sort) {
+            case 'room_type':
+                $query->orderBy('room_type', $direction);
+                break;
+            case 'base_rate':
+                $query->orderBy('base_rate', $direction);
+                break;
+            case 'status':
+                $query->orderBy('status', $direction);
+                break;
+            case 'room_number':
+            default:
+                $query->orderBy('room_number', $direction)->orderBy('id', $direction);
+                break;
+        }
+
+        $rooms = $query->paginate(20)->withQueryString();
         return view('rooms.index', compact('rooms'));
     }
 

@@ -16,11 +16,11 @@
                 <thead>
                     <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
                         <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Invoice No</th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Date</th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Client</th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Total Amount</th>
-                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Balance</th>
+                        <x-sortable-header column="invoice_number" title="Invoice No" />
+                        <x-sortable-header column="invoice_date" title="Date" defaultDirection="desc" :isDefault="true" />
+                        <x-sortable-header column="client" title="Client" />
+                        <x-sortable-header column="total_amount" title="Total Amount" defaultDirection="desc" />
+                        <x-sortable-header column="balance" title="Balance" defaultDirection="desc" />
                         <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em; text-align:right">Actions</th>
                     </tr>
                 </thead>

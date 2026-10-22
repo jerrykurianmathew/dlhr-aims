@@ -13,11 +13,38 @@ use Illuminate\Support\Facades\DB;
 
 class InvoiceController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $invoices = Invoice::with('client')->latest('invoice_date')->paginate(20);
+        $sort = $request->query('sort', 'invoice_date');
+        $direction = strtolower($request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
+
+        $query = Invoice::with('client');
+
+        switch ($sort) {
+            case 'invoice_number':
+                $query->orderBy('invoice_number', $direction);
+                break;
+            case 'client':
+                $query->leftJoin('clients', 'invoices.client_id', '=', 'clients.id')
+                      ->select('invoices.*')
+                      ->orderByRaw("COALESCE(clients.name, invoices.client_name) {$direction}");
+                break;
+            case 'total_amount':
+                $query->orderBy('total_amount', $direction);
+                break;
+            case 'balance':
+                $query->orderBy('balance_due', $direction);
+                break;
+            case 'invoice_date':
+            default:
+                $query->orderBy('invoice_date', $direction)->orderBy('invoices.id', $direction);
+                break;
+        }
+
+        $invoices = $query->paginate(20)->withQueryString();
         return view('invoices.index', compact('invoices'));
     }
+
 
     public function create()
     {
