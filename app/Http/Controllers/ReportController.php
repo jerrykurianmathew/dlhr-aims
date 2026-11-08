@@ -81,6 +81,15 @@ class ReportController extends Controller
             ->sum('amount');
 
         $totalExpenses = Expense::whereBetween('date', [$startDate, $endDate])
+            ->whereHas('category', function ($query) {
+                $query->where('is_operational', true);
+            })
+            ->sum('amount');
+
+        $totalDrawings = Expense::whereBetween('date', [$startDate, $endDate])
+            ->whereHas('category', function ($query) {
+                $query->where('is_operational', false);
+            })
             ->sum('amount');
 
         $netIncome = ($totalIncome + $totalAdvances) - $totalExpenses;
@@ -105,7 +114,7 @@ class ReportController extends Controller
 
         return view('reports.index', compact(
             'period', 'refDate', 'label', 'prevDate', 'nextDate',
-            'startDate', 'endDate', 'totalIncome', 'totalAdvances', 'totalExpenses', 'netIncome', 'gstSummary'
+            'startDate', 'endDate', 'totalIncome', 'totalAdvances', 'totalExpenses', 'totalDrawings', 'netIncome', 'gstSummary'
         ));
     }
 }

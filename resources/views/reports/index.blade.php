@@ -57,22 +57,29 @@
         </div>
 
         <!-- Summary Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:8px">
                 <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Total Invoice Income</div>
-                <div style="font-size:24px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.4 0.1 140)">₹{{ number_format($totalIncome, 2) }}</div>
+                <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.4 0.1 140)">₹{{ number_format($totalIncome, 2) }}</div>
             </div>
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:8px">
                 <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Advances Received</div>
-                <div style="font-size:24px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 250)">₹{{ number_format($totalAdvances, 2) }}</div>
+                <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 250)">₹{{ number_format($totalAdvances, 2) }}</div>
             </div>
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:8px">
-                <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Total Expenses</div>
-                <div style="font-size:24px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 20)">₹{{ number_format($totalExpenses, 2) }}</div>
+                <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Operational Expenses</div>
+                <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 20)">₹{{ number_format($totalExpenses, 2) }}</div>
             </div>
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:8px; border-left:4px solid var(--text-main)">
-                <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Net Position</div>
-                <div style="font-size:24px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:var(--text-main)">₹{{ number_format($netIncome, 2) }}</div>
+                <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Net Position (P&L)</div>
+                <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:var(--text-main)">₹{{ number_format($netIncome, 2) }}</div>
+            </div>
+            <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
+                <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Owner Withdrawals</div>
+                <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.55 0.15 50)">₹{{ number_format($totalDrawings, 2) }}</div>
+                <div style="font-size:11px; color:var(--text-muted)">
+                    Closing Cash/Bank: <strong style="font-family:'IBM Plex Mono',monospace; color:var(--text-main)">₹{{ number_format($netIncome - $totalDrawings, 2) }}</strong>
+                </div>
             </div>
         </div>
         
@@ -85,11 +92,12 @@
             document.addEventListener("DOMContentLoaded", function() {
                 const ctx = document.getElementById('financialChart').getContext('2d');
                 
-                // Chart colors to match our theme (Income: Green, Advances: Blue, Expenses: Red)
+                // Chart colors to match our theme (Income: Green, Advances: Blue, Expenses: Red, Drawings: Amber)
                 const colors = {
                     income: 'rgba(46, 204, 113, 0.8)',
                     advances: 'rgba(52, 152, 219, 0.8)',
                     expenses: 'rgba(231, 76, 60, 0.8)',
+                    drawings: 'rgba(230, 126, 34, 0.8)',
                     border: 'rgba(150, 150, 150, 0.2)'
                 };
 
@@ -103,19 +111,21 @@
                 new Chart(ctx, {
                     type: 'bar',
                     data: {
-                        labels: ['Total Income', 'Advances Received', 'Total Expenses'],
+                        labels: ['Total Income', 'Advances Received', 'Operational Expenses', 'Owner Withdrawals'],
                         datasets: [{
                             label: 'Amount (₹)',
-                            data: [{{ $totalIncome }}, {{ $totalAdvances }}, {{ $totalExpenses }}],
+                            data: [{{ $totalIncome }}, {{ $totalAdvances }}, {{ $totalExpenses }}, {{ $totalDrawings }}],
                             backgroundColor: [
                                 colors.income,
                                 colors.advances,
-                                colors.expenses
+                                colors.expenses,
+                                colors.drawings
                             ],
                             borderColor: [
                                 colors.income,
                                 colors.advances,
-                                colors.expenses
+                                colors.expenses,
+                                colors.drawings
                             ],
                             borderWidth: 1,
                             borderRadius: 4

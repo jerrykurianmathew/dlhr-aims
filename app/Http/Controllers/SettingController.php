@@ -85,10 +85,14 @@ class SettingController extends Controller
 
     public function storeExpenseCategory(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
+            'is_operational' => 'nullable|boolean',
         ]);
-        ExpenseCategory::create($request->all());
+        ExpenseCategory::create([
+            'name' => $validated['name'],
+            'is_operational' => $request->boolean('is_operational', true),
+        ]);
         return redirect()->back()->with('success', 'Expense Category added.');
     }
 

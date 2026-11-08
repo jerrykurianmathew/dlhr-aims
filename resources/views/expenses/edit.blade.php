@@ -34,7 +34,7 @@
                         <option value="">Select category...</option>
                         @foreach($categories as $category)
                             <option value="{{ $category->id }}" {{ old('expense_category_id', $expense->expense_category_id) == $category->id ? 'selected' : '' }}>
-                                {{ $category->name }}
+                                {{ $category->name }}{{ !$category->is_operational ? ' (Personal / Drawings)' : '' }}
                             </option>
                         @endforeach
                     </select>

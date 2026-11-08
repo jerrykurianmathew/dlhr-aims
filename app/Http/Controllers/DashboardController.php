@@ -21,6 +21,15 @@ class DashboardController extends Controller
             ->sum('total_amount');
             
         $monthlyExpenses = Expense::whereBetween('date', [$startOfMonth, $endOfMonth])
+            ->whereHas('category', function ($query) {
+                $query->where('is_operational', true);
+            })
+            ->sum('amount');
+
+        $monthlyDrawings = Expense::whereBetween('date', [$startOfMonth, $endOfMonth])
+            ->whereHas('category', function ($query) {
+                $query->where('is_operational', false);
+            })
             ->sum('amount');
             
         $totalRooms = Room::count();
@@ -41,6 +50,7 @@ class DashboardController extends Controller
         return view('dashboard', compact(
             'monthlyIncome',
             'monthlyExpenses',
+            'monthlyDrawings',
             'todayIncome',
             'totalClients',
             'recentInvoices',

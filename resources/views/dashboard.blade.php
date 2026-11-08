@@ -49,6 +49,9 @@
                     <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.5 0.15 20)">
                         ₹{{ number_format($monthlyExpenses, 2) }}
                     </div>
+                    <div style="font-size:11px; color:var(--text-muted)">
+                        Owner Withdrawals: <span style="font-variant-numeric:tabular-nums; font-weight:500; color:oklch(0.55 0.15 50)">₹{{ number_format($monthlyDrawings, 2) }}</span>
+                    </div>
                 </div>
                 
                 <div class="border-t lg:border-t-0 lg:border-l border-[var(--border-color)]">

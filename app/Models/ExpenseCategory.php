@@ -11,6 +11,10 @@ class ExpenseCategory extends Model
 
     protected $guarded = [];
 
+    protected $casts = [
+        'is_operational' => 'boolean',
+    ];
+
     public function expenses()
     {
         return $this->hasMany(Expense::class);

@@ -40,8 +40,8 @@
                         <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $expense->id }}" onclick="toggleRow()"></td>
                         <td style="padding:12px 16px">{{ \Carbon\Carbon::parse($expense->date)->format('d M Y') }}</td>
                         <td style="padding:12px 16px">
-                            <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:var(--border-light); font-size:11px; font-weight:500">
-                                {{ $expense->category->name }}
+                            <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:{{ $expense->category->is_operational ? 'var(--border-light)' : 'oklch(0.92 0.05 60)' }}; color:{{ $expense->category->is_operational ? 'inherit' : 'oklch(0.45 0.12 50)' }}; font-size:11px; font-weight:500">
+                                {{ $expense->category->name }}{{ !$expense->category->is_operational ? ' · Drawings' : '' }}
                             </span>
                         </td>
                         <td style="padding:12px 16px">

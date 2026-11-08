@@ -44,8 +44,9 @@ class DatabaseSeeder extends Seeder
         ]);
 
         // Expense Categories
-        ExpenseCategory::create(['name' => 'Maintenance']);
-        ExpenseCategory::create(['name' => 'Groceries']);
-        ExpenseCategory::create(['name' => 'Salary']);
+        ExpenseCategory::create(['name' => 'Maintenance', 'is_operational' => true]);
+        ExpenseCategory::create(['name' => 'Groceries', 'is_operational' => true]);
+        ExpenseCategory::create(['name' => 'Salary', 'is_operational' => true]);
+        ExpenseCategory::create(['name' => 'Owner Drawings', 'is_operational' => false]);
     }
 }
