@@ -38,26 +38,34 @@
         <div x-show="layout === 'A'" style="display:flex; flex-direction:column; gap:20px">
             <div class="grid grid-cols-2 lg:grid-cols-4 border border-[var(--border-color)] bg-[var(--bg-card)] *:p-4 *:flex *:flex-col *:gap-2">
                 <div>
-                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Monthly Income</div>
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Monthly Revenue (Excl. GST)</div>
                     <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.4 0.1 140)">
                         ₹{{ number_format($monthlyIncome, 2) }}
+                    </div>
+                    <div style="font-size:11px; color:var(--text-muted)">
+                        GST Liability: <span style="font-variant-numeric:tabular-nums; font-weight:500">₹{{ number_format($monthlyGst, 2) }}</span>
                     </div>
                 </div>
                 
                 <div class="border-l border-[var(--border-color)]">
-                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Monthly Expenses</div>
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Monthly Expenses (Operational)</div>
                     <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.5 0.15 20)">
                         ₹{{ number_format($monthlyExpenses, 2) }}
                     </div>
-                    <div style="font-size:11px; color:var(--text-muted)">
-                        Owner Withdrawals: <span style="font-variant-numeric:tabular-nums; font-weight:500; color:oklch(0.55 0.15 50)">₹{{ number_format($monthlyDrawings, 2) }}</span>
-                    </div>
+                    @if((auth()->user()?->role ?? 'admin') === 'admin')
+                        <div style="font-size:11px; color:var(--text-muted)">
+                            Owner Withdrawals: <span style="font-variant-numeric:tabular-nums; font-weight:500; color:oklch(0.55 0.15 50)">₹{{ number_format($monthlyDrawings, 2) }}</span>
+                        </div>
+                    @endif
                 </div>
                 
                 <div class="border-t lg:border-t-0 lg:border-l border-[var(--border-color)]">
-                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Today's Income</div>
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Today's Revenue (Excl. GST)</div>
                     <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.5 0.15 250)">
                         ₹{{ number_format($todayIncome, 2) }}
+                    </div>
+                    <div style="font-size:11px; color:var(--text-muted)">
+                        GST Collected: <span style="font-variant-numeric:tabular-nums; font-weight:500">₹{{ number_format($todayGst, 2) }}</span>
                     </div>
                 </div>
                 

@@ -17,8 +17,12 @@ class DashboardController extends Controller
         $startOfMonth = Carbon::now()->startOfMonth()->toDateString();
         $endOfMonth = Carbon::now()->endOfMonth()->toDateString();
 
-        $monthlyIncome = Invoice::whereBetween('invoice_date', [$startOfMonth, $endOfMonth])
-            ->sum('total_amount');
+        $monthlyIncome = (float) Invoice::whereBetween('invoice_date', [$startOfMonth, $endOfMonth])
+            ->selectRaw('COALESCE(SUM(taxable_amount + COALESCE(adjustment, 0)), 0) as revenue')
+            ->value('revenue');
+
+        $monthlyGst = (float) Invoice::whereBetween('invoice_date', [$startOfMonth, $endOfMonth])
+            ->sum('gst_amount');
             
         $monthlyExpenses = Expense::whereBetween('date', [$startOfMonth, $endOfMonth])
             ->whereHas('category', function ($query) {
@@ -45,13 +49,20 @@ class DashboardController extends Controller
             ->orderBy('booking_date', 'asc')
             ->take(5)
             ->get();
-        $todayIncome = Invoice::whereDate('invoice_date', Carbon::today())->sum('total_amount');
+        $todayIncome = (float) Invoice::whereDate('invoice_date', Carbon::today())
+            ->selectRaw('COALESCE(SUM(taxable_amount + COALESCE(adjustment, 0)), 0) as revenue')
+            ->value('revenue');
+
+        $todayGst = (float) Invoice::whereDate('invoice_date', Carbon::today())
+            ->sum('gst_amount');
 
         return view('dashboard', compact(
             'monthlyIncome',
+            'monthlyGst',
             'monthlyExpenses',
             'monthlyDrawings',
             'todayIncome',
+            'todayGst',
             'totalClients',
             'recentInvoices',
             'upcomingBookings',

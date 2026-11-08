@@ -8,7 +8,16 @@
         </div>
     </x-slot>
 
-    <div style="max-width:600px">
+    @php
+        $drawingCategoryIds = $categories->where('is_operational', false)->pluck('id')->map(fn($id) => (string) $id)->values()->toArray();
+    @endphp
+    <div style="max-width:600px" x-data="{
+        selectedCategory: '{{ old('expense_category_id', $expense->expense_category_id) }}',
+        drawingIds: @js($drawingCategoryIds),
+        get isDrawing() {
+            return this.drawingIds.includes(String(this.selectedCategory));
+        }
+    }">
         <form action="{{ route('expenses.update', $expense) }}" method="POST" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:24px; background:var(--bg-card); padding:32px; border:1px solid var(--border-color); border-radius:2px">
             @csrf
             @method('PUT')
@@ -30,29 +39,42 @@
             <div style="display:flex; flex-direction:column; gap:8px">
                 <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Category <span style="color:oklch(0.6 0.15 20)">*</span></label>
                 <div style="display:flex; gap:10px">
-                    <select name="expense_category_id" required style="flex:1; padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                    <select name="expense_category_id" x-model="selectedCategory" required style="flex:1; padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
                         <option value="">Select category...</option>
                         @foreach($categories as $category)
-                            <option value="{{ $category->id }}" {{ old('expense_category_id', $expense->expense_category_id) == $category->id ? 'selected' : '' }}>
-                                {{ $category->name }}{{ !$category->is_operational ? ' (Personal / Drawings)' : '' }}
-                            </option>
+                            @if((auth()->user()?->role ?? 'admin') === 'admin' || $category->is_operational)
+                                <option value="{{ $category->id }}" {{ old('expense_category_id', $expense->expense_category_id) == $category->id ? 'selected' : '' }}>
+                                    {{ $category->name }}{{ !$category->is_operational ? ' (Personal / Drawings)' : '' }}
+                                </option>
+                            @endif
                         @endforeach
                     </select>
                 </div>
                 @error('expense_category_id') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
             </div>
 
-            <div style="display:flex; flex-direction:column; gap:8px">
-                <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Payment Method</label>
-                <select name="payment_method_id" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
-                    <option value="">Select payment method...</option>
-                    @foreach($accounts as $account)
-                        <option value="{{ $account->id }}" {{ old('payment_method_id', $expense->payment_method_id) == $account->id ? 'selected' : '' }}>
-                            {{ $account->name }}
-                        </option>
-                    @endforeach
-                </select>
-                @error('payment_method_id') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div style="display:flex; flex-direction:column; gap:8px">
+                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Payment Method</label>
+                    <select name="payment_method_id" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                        <option value="">Select payment method...</option>
+                        @foreach($accounts as $account)
+                            <option value="{{ $account->id }}" {{ old('payment_method_id', $expense->payment_method_id) == $account->id ? 'selected' : '' }}>
+                                {{ $account->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('payment_method_id') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:8px">
+                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">
+                        Bank UTR / Reference No.
+                        <span x-show="isDrawing" style="color:oklch(0.6 0.15 20)">* (Required for Drawings)</span>
+                    </label>
+                    <input type="text" name="utr_number" value="{{ old('utr_number', $expense->utr_number) }}" :required="isDrawing" placeholder="e.g. UTR / Cheque / Txn ID" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                    @error('utr_number') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
+                </div>
             </div>
 
             <div style="display:flex; flex-direction:column; gap:8px">

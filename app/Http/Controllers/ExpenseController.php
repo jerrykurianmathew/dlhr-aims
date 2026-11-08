@@ -14,12 +14,20 @@ class ExpenseController extends Controller
         $sort = $request->query('sort', 'date');
         $direction = strtolower($request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
 
+        $isAdmin = auth()->user()?->isAdmin() ?? false;
         $query = Expense::with(['category', 'paymentMethod']);
+
+        if (!$isAdmin) {
+            $query->whereHas('category', function ($q) {
+                $q->where('is_operational', true);
+            });
+        }
 
         if ($request->filled('search')) {
             $search = $request->query('search');
             $query->where(function ($q) use ($search) {
                 $q->where('expenses.notes', 'like', "%{$search}%")
+                  ->orWhere('expenses.utr_number', 'like', "%{$search}%")
                   ->orWhereHas('category', function ($catQuery) use ($search) {
                       $catQuery->where('name', 'like', "%{$search}%");
                   });
@@ -54,26 +62,40 @@ class ExpenseController extends Controller
         }
 
         $expenses = $query->paginate(20)->withQueryString();
-        $categories = ExpenseCategory::all();
+        $categories = $isAdmin
+            ? ExpenseCategory::all()
+            : ExpenseCategory::where('is_operational', true)->get();
         return view('expenses.index', compact('expenses', 'categories'));
     }
 
     public function create()
     {
-        $categories = ExpenseCategory::all();
+        $categories = (auth()->user()?->isAdmin() ?? false)
+            ? ExpenseCategory::all()
+            : ExpenseCategory::where('is_operational', true)->get();
         $accounts = Account::all();
         return view('expenses.create', compact('categories', 'accounts'));
     }
 
     public function store(Request $request)
     {
+        $category = ExpenseCategory::find($request->input('expense_category_id'));
+        $isDrawing = $category && !$category->is_operational;
+
+        if ($isDrawing && !(auth()->user()?->isAdmin() ?? false)) {
+            abort(403, 'Unauthorized to record non-operational expenses.');
+        }
+
         $validated = $request->validate([
             'date' => 'required|date',
             'expense_category_id' => 'required|exists:expense_categories,id',
             'amount' => 'required|numeric|min:0.01',
             'payment_method_id' => 'nullable|exists:accounts,id',
+            'utr_number' => ($isDrawing ? 'required' : 'nullable') . '|string|max:100',
             'notes' => 'nullable|string',
             'receipt_image' => 'nullable|image|max:2048',
+        ], [
+            'utr_number.required' => 'Bank UTR / Reference Number is mandatory for Owner Drawings / Personal Withdrawals.',
         ]);
 
         if ($request->hasFile('receipt_image')) {
@@ -87,20 +109,38 @@ class ExpenseController extends Controller
 
     public function edit(Expense $expense)
     {
-        $categories = ExpenseCategory::all();
+        $isAdmin = auth()->user()?->isAdmin() ?? false;
+        if (!$isAdmin && $expense->category && !$expense->category->is_operational) {
+            abort(403, 'Unauthorized to edit non-operational expenses.');
+        }
+
+        $categories = $isAdmin
+            ? ExpenseCategory::all()
+            : ExpenseCategory::where('is_operational', true)->get();
         $accounts = Account::all();
         return view('expenses.edit', compact('expense', 'categories', 'accounts'));
     }
 
     public function update(Request $request, Expense $expense)
     {
+        $isAdmin = auth()->user()?->isAdmin() ?? false;
+        $category = ExpenseCategory::find($request->input('expense_category_id'));
+        $isDrawing = $category && !$category->is_operational;
+
+        if (!$isAdmin && ($isDrawing || ($expense->category && !$expense->category->is_operational))) {
+            abort(403, 'Unauthorized to modify non-operational expenses.');
+        }
+
         $validated = $request->validate([
             'date' => 'required|date',
             'expense_category_id' => 'required|exists:expense_categories,id',
             'amount' => 'required|numeric|min:0.01',
             'payment_method_id' => 'nullable|exists:accounts,id',
+            'utr_number' => ($isDrawing ? 'required' : 'nullable') . '|string|max:100',
             'notes' => 'nullable|string',
             'receipt_image' => 'nullable|image|max:2048',
+        ], [
+            'utr_number.required' => 'Bank UTR / Reference Number is mandatory for Owner Drawings / Personal Withdrawals.',
         ]);
 
         if ($request->hasFile('receipt_image')) {

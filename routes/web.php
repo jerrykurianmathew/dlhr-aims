@@ -38,6 +38,7 @@ Route::middleware('auth')->group(function () {
     Route::post('advances/bulk-delete', [App\Http\Controllers\AdvanceController::class, 'bulkDelete'])->name('advances.bulk-delete');
     Route::resource('advances', App\Http\Controllers\AdvanceController::class);
     Route::get('reports', [App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
+    Route::get('reports/export/{type}', [App\Http\Controllers\ReportController::class, 'exportCsv'])->name('reports.export');
 
     Route::get('settings', [App\Http\Controllers\SettingController::class, 'index'])->name('settings.index');
     Route::post('settings/property', [App\Http\Controllers\SettingController::class, 'updatePropertySettings'])->name('settings.property');

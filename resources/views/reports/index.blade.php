@@ -56,29 +56,58 @@
             <p style="margin:0; font-size:13px; color:var(--text-muted)">Period: {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} to {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}</p>
         </div>
 
-        <!-- Summary Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:8px">
-                <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Total Invoice Income</div>
-                <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.4 0.1 140)">₹{{ number_format($totalIncome, 2) }}</div>
+        <!-- Accrual P&L Summary Cards -->
+        <div style="display:flex; flex-direction:column; gap:10px">
+            <div style="font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted)">Resort Profitability (Accrual P&L — Excl. GST & Advances)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">True Revenue (Excl. GST)</div>
+                    <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.4 0.1 140)">₹{{ number_format($actualRevenue, 2) }}</div>
+                    <div style="font-size:11px; color:var(--text-muted)">Gross Billed: ₹{{ number_format($totalIncome, 2) }}</div>
+                </div>
+                <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">GST Liability (Reserved)</div>
+                    <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.12 280)">₹{{ number_format($gstLiability, 2) }}</div>
+                    <div style="font-size:11px; color:var(--text-muted)">Tax collected for Govt filing</div>
+                </div>
+                <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Operational Expenses</div>
+                    <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 20)">₹{{ number_format($totalExpenses, 2) }}</div>
+                    <div style="font-size:11px; color:var(--text-muted)">Excludes personal drawings</div>
+                </div>
+                <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px; border-left:4px solid var(--text-main)">
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Net Operational Profit (P&L)</div>
+                    <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:var(--text-main)">₹{{ number_format($netIncome, 2) }}</div>
+                    <div style="font-size:11px; color:var(--text-muted)">True Revenue − Operational Expenses</div>
+                </div>
             </div>
-            <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:8px">
-                <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Advances Received</div>
-                <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 250)">₹{{ number_format($totalAdvances, 2) }}</div>
-            </div>
-            <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:8px">
-                <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Operational Expenses</div>
-                <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 20)">₹{{ number_format($totalExpenses, 2) }}</div>
-            </div>
-            <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:8px; border-left:4px solid var(--text-main)">
-                <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Net Position (P&L)</div>
-                <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:var(--text-main)">₹{{ number_format($netIncome, 2) }}</div>
-            </div>
-            <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
-                <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Owner Withdrawals</div>
-                <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.55 0.15 50)">₹{{ number_format($totalDrawings, 2) }}</div>
-                <div style="font-size:11px; color:var(--text-muted)">
-                    Closing Cash/Bank: <strong style="font-family:'IBM Plex Mono',monospace; color:var(--text-main)">₹{{ number_format($netIncome - $totalDrawings, 2) }}</strong>
+        </div>
+
+        <!-- Strict Cash Flow Summary Cards -->
+        <div style="display:flex; flex-direction:column; gap:10px; margin-top:4px">
+            <div style="font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted)">Strict Cash Flow (Actual Cash/Bank In vs. Out — No Advance Double-Counting)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Cash Collected from Invoices</div>
+                    <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.4 0.1 140)">₹{{ number_format($invoiceCashCollected, 2) }}</div>
+                    <div style="font-size:11px; color:var(--text-muted)">Checkout + post-invoice payments</div>
+                </div>
+                <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Advances Received</div>
+                    <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 250)">₹{{ number_format($totalAdvances, 2) }}</div>
+                    <div style="font-size:11px; color:var(--text-muted)">New booking deposits in period</div>
+                </div>
+                @if((auth()->user()?->role ?? 'admin') === 'admin')
+                <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Owner Withdrawals (Drawings)</div>
+                    <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.55 0.15 50)">₹{{ number_format($totalDrawings, 2) }}</div>
+                    <div style="font-size:11px; color:var(--text-muted)">Personal / non-operational outflows</div>
+                </div>
+                @endif
+                <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px; border-left:4px solid oklch(0.4 0.1 140)">
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">True Cash Flow (Net Cash/Bank)</div>
+                    <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:var(--text-main)">₹{{ number_format($trueCashFlow, 2) }}</div>
+                    <div style="font-size:11px; color:var(--text-muted)">(Invoice Cash + Advances) − All Outflows</div>
                 </div>
             </div>
         </div>
@@ -92,9 +121,11 @@
             document.addEventListener("DOMContentLoaded", function() {
                 const ctx = document.getElementById('financialChart').getContext('2d');
                 
-                // Chart colors to match our theme (Income: Green, Advances: Blue, Expenses: Red, Drawings: Amber)
+                // Chart colors to match our theme
                 const colors = {
-                    income: 'rgba(46, 204, 113, 0.8)',
+                    revenue: 'rgba(46, 204, 113, 0.8)',
+                    gst: 'rgba(155, 89, 182, 0.8)',
+                    invoiceCash: 'rgba(26, 188, 156, 0.8)',
                     advances: 'rgba(52, 152, 219, 0.8)',
                     expenses: 'rgba(231, 76, 60, 0.8)',
                     drawings: 'rgba(230, 126, 34, 0.8)',
@@ -111,18 +142,22 @@
                 new Chart(ctx, {
                     type: 'bar',
                     data: {
-                        labels: ['Total Income', 'Advances Received', 'Operational Expenses', 'Owner Withdrawals'],
+                        labels: ['True Revenue (Excl. GST)', 'GST Liability', 'Invoice Cash Collected', 'Advances Received', 'Operational Expenses', 'Owner Withdrawals'],
                         datasets: [{
                             label: 'Amount (₹)',
-                            data: [{{ $totalIncome }}, {{ $totalAdvances }}, {{ $totalExpenses }}, {{ $totalDrawings }}],
+                            data: [{{ $actualRevenue }}, {{ $gstLiability }}, {{ $invoiceCashCollected }}, {{ $totalAdvances }}, {{ $totalExpenses }}, {{ $totalDrawings }}],
                             backgroundColor: [
-                                colors.income,
+                                colors.revenue,
+                                colors.gst,
+                                colors.invoiceCash,
                                 colors.advances,
                                 colors.expenses,
                                 colors.drawings
                             ],
                             borderColor: [
-                                colors.income,
+                                colors.revenue,
+                                colors.gst,
+                                colors.invoiceCash,
                                 colors.advances,
                                 colors.expenses,
                                 colors.drawings
@@ -176,74 +211,377 @@
             });
         </script>
 
-        <!-- GST Filing Details (For CA) -->
-        <div class="print-container" style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden; margin-top:20px">
-            <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center">
-                <h2 style="margin:0; font-size:15px; font-weight:600">GST Filing Summary (For CA)</h2>
-                <div class="print-only" style="display:none; font-size:12px; color:var(--text-muted)">{{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} to {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}</div>
+        @php
+            $exportParams = ['period' => $period, 'ref_date' => $refDate, 'start_date' => $startDate, 'end_date' => $endDate];
+            $isAdmin = (auth()->user()?->role ?? 'admin') === 'admin';
+        @endphp
+
+        <!-- CA Compliance Tabs -->
+        <div x-data="{ caTab: 'gst' }" style="display:flex; flex-direction:column; gap:20px; margin-top:10px">
+            <div style="display:flex; gap:10px; border-bottom:1px solid var(--border-color); flex-wrap:wrap" class="noprint">
+                <button type="button" @click="caTab = 'gst'" :style="caTab === 'gst' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:10px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:13.5px; margin-bottom:-1px">
+                    1. GST Export (GSTR-1 & 3B)
+                </button>
+                <button type="button" @click="caTab = 'audit'" :style="caTab === 'audit' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:10px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:13.5px; margin-bottom:-1px">
+                    2. Tax Audit (Sec 44AB Cash vs. Digital)
+                </button>
+                @if($isAdmin)
+                <button type="button" @click="caTab = 'drawings'" :style="caTab === 'drawings' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:10px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:13.5px; margin-bottom:-1px">
+                    3. Proprietor's Drawings Ledger
+                </button>
+                @endif
+                <button type="button" @click="caTab = 'expenses'" :style="caTab === 'expenses' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:10px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:13.5px; margin-bottom:-1px">
+                    4. Operational Expense Summary (TDS / 43B)
+                </button>
             </div>
-            
-            <div style="overflow-x:auto">
-                <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
-                    <thead>
-                        <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
-                            <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Sale Type</th>
-                            <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">GST Rate</th>
-                            <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Taxable Value (₹)</th>
-                            <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">CGST (₹)</th>
-                            <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">SGST (₹)</th>
-                            <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Total Value (₹)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @php
-                            $grandTaxable = 0;
-                            $grandCgst = 0;
-                            $grandSgst = 0;
-                            $grandTotal = 0;
-                        @endphp
-                        @forelse($gstSummary as $gst)
-                            @php
-                                $grandTaxable += $gst->taxable_value;
-                                $grandCgst += $gst->cgst;
-                                $grandSgst += $gst->sgst;
-                                $grandTotal += $gst->total_value;
-                            @endphp
-                            <tr style="border-bottom:1px solid var(--border-color)">
-                                <td style="padding:12px 16px">
-                                    <span style="padding:2px 8px; border-radius:12px; font-size:11px; font-weight:500; background:{{ $gst->sale_type == 'B2B' ? 'oklch(0.9 0.1 200)' : 'var(--border-light)' }}; color:{{ $gst->sale_type == 'B2B' ? 'oklch(0.4 0.1 200)' : 'var(--text-muted)' }}">
-                                        {{ $gst->sale_type }}
-                                    </span>
-                                </td>
-                                <td style="padding:12px 16px; font-weight:500">{{ $gst->rate_percentage }}%</td>
-                                <td style="padding:12px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gst->taxable_value, 2) }}</td>
-                                <td style="padding:12px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gst->cgst, 2) }}</td>
-                                <td style="padding:12px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gst->sgst, 2) }}</td>
-                                <td style="padding:12px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($gst->total_value, 2) }}</td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" style="padding:24px 16px; text-align:center; color:var(--text-muted)">No GST data available for this period.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                    @if($gstSummary->count() > 0)
-                        <tfoot>
-                            <tr style="background:var(--hover-bg); border-top:2px solid var(--border-color)">
-                                <td colspan="2" style="padding:12px 16px; font-weight:600">Grand Totals</td>
-                                <td style="padding:12px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($grandTaxable, 2) }}</td>
-                                <td style="padding:12px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($grandCgst, 2) }}</td>
-                                <td style="padding:12px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($grandSgst, 2) }}</td>
-                                <td style="padding:12px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($grandTotal, 2) }}</td>
-                            </tr>
-                        </tfoot>
-                    @endif
-                </table>
+
+            <!-- TAB 1: GST Return Filing Section (GSTR-1 & 3B Prep) -->
+            <div x-show="caTab === 'gst'" style="display:flex; flex-direction:column; gap:20px">
+                <!-- 1A. B2B Sales Register (Table 4A of GSTR-1) -->
+                <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden">
+                    <div style="padding:14px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px">
+                        <div>
+                            <h2 style="margin:0; font-size:15px; font-weight:600">B2B Sales Register (Table 4A of GSTR-1)</h2>
+                            <div style="font-size:11.5px; color:var(--text-muted)">Invoice-level register for registered recipients with GSTIN</div>
+                        </div>
+                        <a href="{{ route('reports.export', array_merge(['type' => 'gstr1-b2b'], $exportParams)) }}" class="noprint" style="padding:6px 12px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12px; font-weight:500; border-radius:2px">Export B2B CSV</a>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table style="width:100%; border-collapse:collapse; text-align:left; font-size:12.5px">
+                            <thead>
+                                <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Client GSTIN</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Client Name</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Invoice No</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Invoice Date</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Place of Supply</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Rate</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Taxable (₹)</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">CGST (₹)</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">SGST (₹)</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Invoice Total (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($gstr1B2b as $row)
+                                    <tr style="border-bottom:1px solid var(--border-color)">
+                                        <td style="padding:10px 14px; font-family:'IBM Plex Mono',monospace; font-weight:500">{{ $row->gst_number }}</td>
+                                        <td style="padding:10px 14px">{{ $row->recipient_name }}</td>
+                                        <td style="padding:10px 14px; font-weight:500">{{ $row->invoice_number }}</td>
+                                        <td style="padding:10px 14px">{{ \Carbon\Carbon::parse($row->invoice_date)->format('d M Y') }}</td>
+                                        <td style="padding:10px 14px; color:var(--text-muted)">{{ $row->place_of_supply }}</td>
+                                        <td style="padding:10px 14px; text-align:right">{{ $row->rate_percentage }}%</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->taxable_value, 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->cgst, 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->sgst, 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($row->invoice_value, 2) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="10" style="padding:20px 14px; text-align:center; color:var(--text-muted)">No B2B invoices (with Client GSTIN) in this period.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                            @if($gstr1B2b->count() > 0)
+                                <tfoot>
+                                    <tr style="background:var(--hover-bg); border-top:2px solid var(--border-color); font-weight:600">
+                                        <td colspan="6" style="padding:10px 14px">B2B Totals</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2b->sum('taxable_value'), 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2b->sum('cgst'), 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2b->sum('sgst'), 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2b->unique('invoice_id')->sum('invoice_value'), 2) }}</td>
+                                    </tr>
+                                </tfoot>
+                            @endif
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 1B. B2C Sales Register (Table 7 of GSTR-1) -->
+                <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden">
+                    <div style="padding:14px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px">
+                        <div>
+                            <h2 style="margin:0; font-size:15px; font-weight:600">B2C Sales Register (Table 7 of GSTR-1)</h2>
+                            <div style="font-size:11.5px; color:var(--text-muted)">Aggregated rate-wise summary for unregistered guests</div>
+                        </div>
+                        <a href="{{ route('reports.export', array_merge(['type' => 'gstr1-b2c'], $exportParams)) }}" class="noprint" style="padding:6px 12px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12px; font-weight:500; border-radius:2px">Export B2C CSV</a>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+                            <thead>
+                                <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">Place of Supply (State)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">Tax Rate</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Taxable Value (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">CGST (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">SGST (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Total Value (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($gstr1B2c as $row)
+                                    <tr style="border-bottom:1px solid var(--border-color)">
+                                        <td style="padding:10px 16px">{{ $row->place_of_supply }}</td>
+                                        <td style="padding:10px 16px; font-weight:500">{{ $row->rate_percentage }}%</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->taxable_value, 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->cgst, 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->sgst, 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($row->total_value, 2) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="6" style="padding:20px 16px; text-align:center; color:var(--text-muted)">No B2C sales in this period.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                            @if($gstr1B2c->count() > 0)
+                                <tfoot>
+                                    <tr style="background:var(--hover-bg); border-top:2px solid var(--border-color); font-weight:600">
+                                        <td colspan="2" style="padding:10px 16px">B2C Totals</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2c->sum('taxable_value'), 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2c->sum('cgst'), 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2c->sum('sgst'), 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2c->sum('total_value'), 2) }}</td>
+                                    </tr>
+                                </tfoot>
+                            @endif
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 1C. HSN/SAC Summary (Table 12 of GSTR-1) -->
+                <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden">
+                    <div style="padding:14px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px">
+                        <div>
+                            <h2 style="margin:0; font-size:15px; font-weight:600">HSN / SAC Summary (Table 12 of GSTR-1)</h2>
+                            <div style="font-size:11.5px; color:var(--text-muted)">SAC 996311 — Room Accommodation Services grouped by GST rate</div>
+                        </div>
+                        <a href="{{ route('reports.export', array_merge(['type' => 'gstr1-hsn'], $exportParams)) }}" class="noprint" style="padding:6px 12px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12px; font-weight:500; border-radius:2px">Export HSN/SAC CSV</a>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+                            <thead>
+                                <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">SAC Code</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">Description</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">UQC</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Total Qty (Nights)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Rate</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Taxable Value (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">CGST (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">SGST (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Total Value (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($gstr1Hsn as $row)
+                                    <tr style="border-bottom:1px solid var(--border-color)">
+                                        <td style="padding:10px 16px; font-family:'IBM Plex Mono',monospace; font-weight:600">{{ $row->sac_code }}</td>
+                                        <td style="padding:10px 16px">{{ $row->description }}</td>
+                                        <td style="padding:10px 16px; color:var(--text-muted)">{{ $row->uqc }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ $row->total_quantity }}</td>
+                                        <td style="padding:10px 16px; text-align:right">{{ $row->rate_percentage }}%</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->taxable_value, 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->cgst, 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->sgst, 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($row->total_value, 2) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="9" style="padding:20px 16px; text-align:center; color:var(--text-muted)">No SAC data available for this period.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                            @if($gstr1Hsn->count() > 0)
+                                <tfoot>
+                                    <tr style="background:var(--hover-bg); border-top:2px solid var(--border-color); font-weight:600">
+                                        <td colspan="3" style="padding:10px 16px">Grand Totals (GSTR-3B Table 3.1)</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ $gstr1Hsn->sum('total_quantity') }}</td>
+                                        <td style="padding:10px 16px"></td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Hsn->sum('taxable_value'), 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Hsn->sum('cgst'), 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Hsn->sum('sgst'), 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Hsn->sum('total_value'), 2) }}</td>
+                                    </tr>
+                                </tfoot>
+                            @endif
+                        </table>
+                    </div>
+                </div>
             </div>
-            
-            <div style="padding:16px 20px; background:var(--bg-app); border-top:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center" class="noprint">
-                <div style="font-size:12px; color:var(--text-muted)">
-                    * B2B: Sales to registered persons (clients with GSTIN). B2C: Sales to unregistered persons.
+
+            <!-- TAB 2: Tax Audit Threshold Report (Section 44AB — Cash vs. Digital Turnover & Payments) -->
+            <div x-show="caTab === 'audit'" style="display:none; flex-direction:column; gap:20px">
+                <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden">
+                    <div style="padding:14px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
+                        <h2 style="margin:0; font-size:15px; font-weight:600">Section 44AB Tax Audit Threshold Report (Cash vs. Digital)</h2>
+                        <div style="font-size:11.5px; color:var(--text-muted)">Both Cash Receipts and Cash Payments must be &lt; 5% of totals to qualify for the enhanced ₹10 Crore Tax Audit limit</div>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+                            <thead>
+                                <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                    <th style="padding:12px 16px; font-weight:500; color:var(--text-muted)">Category</th>
+                                    <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Total Gross (₹)</th>
+                                    <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Banking / Digital Channel (NEFT/RTGS/UPI) (₹)</th>
+                                    <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Cash Channel (₹)</th>
+                                    <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:right">Cash %</th>
+                                    <th style="padding:12px 16px; font-weight:500; color:var(--text-muted); text-align:center">Sec 44AB Status (&lt; 5% Limit)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr style="border-bottom:1px solid var(--border-color)">
+                                    <td style="padding:12px 16px; font-weight:600">Gross Receipts (Invoices + Advances)</td>
+                                    <td style="padding:12px 16px; text-align:right; font-family:'IBM Plex Mono',monospace; font-weight:600">{{ number_format($totalGrossReceipts, 2) }}</td>
+                                    <td style="padding:12px 16px; text-align:right; font-family:'IBM Plex Mono',monospace; color:oklch(0.4 0.1 140)">{{ number_format($digitalReceipts, 2) }}</td>
+                                    <td style="padding:12px 16px; text-align:right; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 20)">{{ number_format($cashReceipts, 2) }}</td>
+                                    <td style="padding:12px 16px; text-align:right; font-family:'IBM Plex Mono',monospace; font-weight:600">{{ number_format($cashReceiptPercentage, 2) }}%</td>
+                                    <td style="padding:12px 16px; text-align:center">
+                                        @if($cashReceiptPercentage <= 5.0)
+                                            <span style="padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.95 0.05 140); color:oklch(0.35 0.1 140)">Eligible (&le; 5%)</span>
+                                        @else
+                                            <span style="padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.95 0.05 20); color:oklch(0.45 0.15 20)">Exceeds 5% ({{ number_format($cashReceiptPercentage, 1) }}%)</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                                <tr style="border-bottom:1px solid var(--border-color)">
+                                    <td style="padding:12px 16px; font-weight:600">Gross Payments (Expenses + Drawings)</td>
+                                    <td style="padding:12px 16px; text-align:right; font-family:'IBM Plex Mono',monospace; font-weight:600">{{ number_format($totalGrossPayments, 2) }}</td>
+                                    <td style="padding:12px 16px; text-align:right; font-family:'IBM Plex Mono',monospace; color:oklch(0.4 0.1 140)">{{ number_format($digitalPayments, 2) }}</td>
+                                    <td style="padding:12px 16px; text-align:right; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 20)">{{ number_format($cashPayments, 2) }}</td>
+                                    <td style="padding:12px 16px; text-align:right; font-family:'IBM Plex Mono',monospace; font-weight:600">{{ number_format($cashPaymentPercentage, 2) }}%</td>
+                                    <td style="padding:12px 16px; text-align:center">
+                                        @if($cashPaymentPercentage <= 5.0)
+                                            <span style="padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.95 0.05 140); color:oklch(0.35 0.1 140)">Eligible (&le; 5%)</span>
+                                        @else
+                                            <span style="padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.95 0.05 20); color:oklch(0.45 0.15 20)">Exceeds 5% ({{ number_format($cashPaymentPercentage, 1) }}%)</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: Proprietor's Capital & Drawings Ledger -->
+            @if($isAdmin)
+            <div x-show="caTab === 'drawings'" style="display:none; flex-direction:column; gap:20px">
+                <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden">
+                    <div style="padding:14px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px">
+                        <div>
+                            <h2 style="margin:0; font-size:15px; font-weight:600">Proprietor's Capital & Drawings Ledger</h2>
+                            <div style="font-size:11.5px; color:var(--text-muted)">Personal obligations & withdrawals isolated from resort P&L (`is_operational = false`)</div>
+                        </div>
+                        <a href="{{ route('reports.export', array_merge(['type' => 'drawings-ledger'], $exportParams)) }}" class="noprint" style="padding:6px 12px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12px; font-weight:500; border-radius:2px">Export Drawings CSV</a>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+                            <thead>
+                                <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">Date</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">Category</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">Description / Notes</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">Payment Method</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">Bank UTR / Reference</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Amount (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($drawingsLedger as $drawing)
+                                    <tr style="border-bottom:1px solid var(--border-color)">
+                                        <td style="padding:10px 16px">{{ \Carbon\Carbon::parse($drawing->date)->format('d M Y') }}</td>
+                                        <td style="padding:10px 16px; font-weight:500">{{ $drawing->category->name ?? 'Owner Drawings' }}</td>
+                                        <td style="padding:10px 16px">{{ $drawing->notes ?? '-' }}</td>
+                                        <td style="padding:10px 16px; color:var(--text-muted)">{{ $drawing->paymentMethod->name ?? '-' }}</td>
+                                        <td style="padding:10px 16px; font-family:'IBM Plex Mono',monospace; font-size:12px">{{ $drawing->utr_number ?: 'Missing UTR' }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">₹{{ number_format($drawing->amount, 2) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="6" style="padding:24px 16px; text-align:center; color:var(--text-muted)">No proprietor drawings recorded in this period.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                            @if($drawingsLedger->count() > 0)
+                                <tfoot>
+                                    <tr style="background:var(--hover-bg); border-top:2px solid var(--border-color); font-weight:600">
+                                        <td colspan="5" style="padding:12px 16px">Total Proprietor Drawings for Period</td>
+                                        <td style="padding:12px 16px; text-align:right; font-family:'IBM Plex Mono',monospace; color:oklch(0.55 0.15 50)">₹{{ number_format($totalDrawings, 2) }}</td>
+                                    </tr>
+                                </tfoot>
+                            @endif
+                        </table>
+                    </div>
+                </div>
+            </div>
+            @endif
+
+            <!-- TAB 4: Operational Expense Summary with Section 43B / TDS Flags -->
+            <div x-show="caTab === 'expenses'" style="display:none; flex-direction:column; gap:20px">
+                <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden">
+                    <div style="padding:14px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px">
+                        <div>
+                            <h2 style="margin:0; font-size:15px; font-weight:600">Operational Expense Summary (Section 43B(h) / TDS / 40A(3) Review)</h2>
+                            <div style="font-size:11.5px; color:var(--text-muted)">Category-wise operational outflows with automated flags for TDS & cash payment limits</div>
+                        </div>
+                        <a href="{{ route('reports.export', array_merge(['type' => 'operational-expenses'], $exportParams)) }}" class="noprint" style="padding:6px 12px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12px; font-weight:500; border-radius:2px">Export Operational Expenses CSV</a>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+                            <thead>
+                                <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">Expense Category</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:center">Txns</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Digital Outflow (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Cash Outflow (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Max Single Txn (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Total Amount (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">CA Audit / TDS Flags</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($operationalExpenseSummary as $expRow)
+                                    <tr style="border-bottom:1px solid var(--border-color)">
+                                        <td style="padding:10px 16px; font-weight:600">{{ $expRow->category_name }}</td>
+                                        <td style="padding:10px 16px; text-align:center; color:var(--text-muted)">{{ $expRow->tx_count }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($expRow->digital_amount, 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($expRow->cash_amount, 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($expRow->max_single, 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">₹{{ number_format($expRow->total_amount, 2) }}</td>
+                                        <td style="padding:10px 16px">
+                                            @if(count($expRow->flags) > 0)
+                                                <div style="display:flex; flex-wrap:wrap; gap:4px">
+                                                    @foreach($expRow->flags as $flag)
+                                                        <span style="padding:2px 8px; border-radius:10px; font-size:11px; font-weight:500; background:oklch(0.95 0.05 50); color:oklch(0.45 0.14 50)">{{ $flag }}</span>
+                                                    @endforeach
+                                                </div>
+                                            @else
+                                                <span style="font-size:11.5px; color:var(--text-muted)">Normal</span>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="7" style="padding:24px 16px; text-align:center; color:var(--text-muted)">No operational expenses recorded in this period.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                            @if($operationalExpenseSummary->count() > 0)
+                                <tfoot>
+                                    <tr style="background:var(--hover-bg); border-top:2px solid var(--border-color); font-weight:600">
+                                        <td style="padding:12px 16px">Total Operational Expenses</td>
+                                        <td style="padding:12px 16px; text-align:center">{{ $operationalExpenseSummary->sum('tx_count') }}</td>
+                                        <td style="padding:12px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($operationalExpenseSummary->sum('digital_amount'), 2) }}</td>
+                                        <td style="padding:12px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($operationalExpenseSummary->sum('cash_amount'), 2) }}</td>
+                                        <td style="padding:12px 16px"></td>
+                                        <td style="padding:12px 16px; text-align:right; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 20)">₹{{ number_format($totalExpenses, 2) }}</td>
+                                        <td style="padding:12px 16px"></td>
+                                    </tr>
+                                </tfoot>
+                            @endif
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

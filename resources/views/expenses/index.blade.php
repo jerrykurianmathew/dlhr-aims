@@ -64,7 +64,10 @@
                             </span>
                         </td>
                         <td style="padding:12px 16px">
-                            {{ $expense->paymentMethod ? $expense->paymentMethod->name : '-' }}
+                            <div>{{ $expense->paymentMethod ? $expense->paymentMethod->name : '-' }}</div>
+                            @if($expense->utr_number)
+                                <div style="font-size:11px; color:var(--text-muted); font-family:'IBM Plex Mono',monospace; margin-top:2px">UTR: {{ $expense->utr_number }}</div>
+                            @endif
                         </td>
                         <td style="padding:12px 16px; max-width:300px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">
                             {{ $expense->notes ?? '-' }}
