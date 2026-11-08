@@ -4,21 +4,40 @@
             <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Daily</div>
             <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Expenses</h1>
         </div>
-        <div style="display:flex; align-items:center; gap:10px">
-            <button id="delete-selected-btn" onclick="submitBulkDelete()" style="display:none; padding:8px 14px; background:oklch(0.6 0.15 20); color:white; font-size:12.5px; font-weight:500; cursor:pointer; border:none; letter-spacing:0.01em; border-radius:2px;">Delete Selected</button>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+            <div id="bulk-actions-bar" style="display:none; align-items:center; gap:8px">
+                <select id="bulk-category-select" style="padding:7px 10px; font-size:12.5px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
+                    <option value="">Move selected to category...</option>
+                    @foreach($categories as $category)
+                        <option value="{{ $category->id }}">
+                            {{ $category->name }}{{ !$category->is_operational ? ' (Owner Drawings)' : '' }}
+                        </option>
+                    @endforeach
+                </select>
+                <button type="button" onclick="submitBulkCategory()" style="padding:8px 12px; background:var(--accent); color:white; font-size:12.5px; font-weight:500; cursor:pointer; border:none; border-radius:2px">Apply Category</button>
+                <button id="delete-selected-btn" onclick="submitBulkDelete()" style="padding:8px 14px; background:oklch(0.6 0.15 20); color:white; font-size:12.5px; font-weight:500; cursor:pointer; border:none; letter-spacing:0.01em; border-radius:2px;">Delete Selected</button>
+            </div>
             <a href="{{ route('expenses.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New Expense</a>
         </div>
     </x-slot>
 
     <div style="display:flex; flex-direction:column; gap:20px">
         <!-- Search and filters -->
-        <div style="display:flex; gap:10px; align-items:center">
-            <input type="text" placeholder="Search expenses..." style="width:280px; padding:8px 12px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
-            <select style="padding:8px 12px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
+        <form method="GET" action="{{ route('expenses.index') }}" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+            <input type="text" name="search" value="{{ request('search') }}" placeholder="Search notes or category..." style="width:280px; padding:8px 12px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
+            <select name="category_id" onchange="this.form.submit()" style="padding:8px 12px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
                 <option value="">All Categories</option>
-                <!-- Categories will be populated here -->
+                @foreach($categories as $category)
+                    <option value="{{ $category->id }}" {{ request('category_id') == $category->id ? 'selected' : '' }}>
+                        {{ $category->name }}{{ !$category->is_operational ? ' (Owner Drawings)' : '' }}
+                    </option>
+                @endforeach
             </select>
-        </div>
+            <button type="submit" style="padding:8px 14px; background:var(--bg-card); color:var(--text-main); border:1px solid var(--border-color); font-size:13px; font-weight:500; cursor:pointer; border-radius:2px">Search</button>
+            @if(request()->filled('search') || request()->filled('category_id'))
+                <a href="{{ route('expenses.index') }}" style="font-size:12.5px; color:var(--text-muted); text-decoration:none">Reset</a>
+            @endif
+        </form>
 
         <!-- Table -->
         <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow-x:auto">
@@ -84,6 +103,10 @@
             @csrf
         </form>
 
+        <form id="bulk-category-form" action="{{ route('expenses.bulk-category') }}" method="POST" style="display:none">
+            @csrf
+        </form>
+
         <script>
             function toggleAll(source) {
                 const checkboxes = document.querySelectorAll('.row-checkbox');
@@ -99,7 +122,7 @@
             
             function updateDeleteButton() {
                 const anyChecked = Array.from(document.querySelectorAll('.row-checkbox')).some(cb => cb.checked);
-                document.getElementById('delete-selected-btn').style.display = anyChecked ? 'inline-block' : 'none';
+                document.getElementById('bulk-actions-bar').style.display = anyChecked ? 'flex' : 'none';
             }
             
             function submitBulkDelete() {
@@ -117,6 +140,34 @@
                     form.appendChild(input);
                 });
                 
+                form.submit();
+            }
+
+            function submitBulkCategory() {
+                const categoryId = document.getElementById('bulk-category-select').value;
+                if (!categoryId) {
+                    alert('Please select a category first.');
+                    return;
+                }
+
+                const form = document.getElementById('bulk-category-form');
+                form.innerHTML = '@csrf';
+
+                const catInput = document.createElement('input');
+                catInput.type = 'hidden';
+                catInput.name = 'expense_category_id';
+                catInput.value = categoryId;
+                form.appendChild(catInput);
+
+                const checked = document.querySelectorAll('.row-checkbox:checked');
+                checked.forEach(cb => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = 'ids[]';
+                    input.value = cb.value;
+                    form.appendChild(input);
+                });
+
                 form.submit();
             }
         </script>

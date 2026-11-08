@@ -138,16 +138,35 @@
                     </form>
                     <ul style="list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px">
                         @foreach($expenseCategories as $category)
-                            <li style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:var(--bg-app); border:1px solid var(--border-color); border-radius:2px">
-                                <div>
-                                    <div style="font-size:14px">{{ $category->name }}</div>
-                                    <div style="font-size:11px; color:{{ $category->is_operational ? 'var(--text-muted)' : 'oklch(0.55 0.15 50)' }}; text-transform:uppercase">
-                                        {{ $category->is_operational ? 'Operational' : 'Owner Drawings' }}
+                            <li x-data="{ editing: false }" style="padding:8px 12px; background:var(--bg-app); border:1px solid var(--border-color); border-radius:2px">
+                                <div x-show="!editing" style="display:flex; justify-content:space-between; align-items:center; gap:8px">
+                                    <div>
+                                        <div style="font-size:14px">{{ $category->name }}</div>
+                                        <div style="font-size:11px; color:{{ $category->is_operational ? 'var(--text-muted)' : 'oklch(0.55 0.15 50)' }}; text-transform:uppercase">
+                                            {{ $category->is_operational ? 'Operational' : 'Owner Drawings' }}
+                                        </div>
+                                    </div>
+                                    <div style="display:flex; align-items:center; gap:10px">
+                                        <button type="button" @click="editing = true" style="color:var(--accent); background:transparent; border:none; cursor:pointer; font-size:12px; padding:0">Edit</button>
+                                        <form action="{{ route('settings.expense-category.destroy', $category) }}" method="POST" style="margin:0">
+                                            @csrf @method('DELETE')
+                                            <button type="submit" style="color:oklch(0.6 0.15 20); background:transparent; border:none; cursor:pointer; font-size:12px; padding:0">Delete</button>
+                                        </form>
                                     </div>
                                 </div>
-                                <form action="{{ route('settings.expense-category.destroy', $category) }}" method="POST" style="margin:0">
-                                    @csrf @method('DELETE')
-                                    <button type="submit" style="color:oklch(0.6 0.15 20); background:transparent; border:none; cursor:pointer; font-size:12px; padding:0">Delete</button>
+
+                                <form x-show="editing" style="display:none; flex-direction:column; gap:8px" action="{{ route('settings.expense-category.update', $category) }}" method="POST">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="text" name="name" value="{{ $category->name }}" required style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main)">
+                                    <select name="is_operational" required style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main)">
+                                        <option value="1" {{ $category->is_operational ? 'selected' : '' }}>Operational (Resort P&L)</option>
+                                        <option value="0" {{ !$category->is_operational ? 'selected' : '' }}>Personal / Owner Drawings</option>
+                                    </select>
+                                    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:2px">
+                                        <button type="button" @click="editing = false" style="padding:4px 10px; background:transparent; border:1px solid var(--border-color); color:var(--text-muted); font-size:12px; border-radius:2px; cursor:pointer">Cancel</button>
+                                        <button type="submit" style="padding:4px 10px; background:var(--text-main); color:var(--bg-card); border:none; font-size:12px; font-weight:500; border-radius:2px; cursor:pointer">Save</button>
+                                    </div>
                                 </form>
                             </li>
                         @endforeach

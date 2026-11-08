@@ -96,6 +96,19 @@ class SettingController extends Controller
         return redirect()->back()->with('success', 'Expense Category added.');
     }
 
+    public function updateExpenseCategory(Request $request, ExpenseCategory $category)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'is_operational' => 'required|boolean',
+        ]);
+        $category->update([
+            'name' => $validated['name'],
+            'is_operational' => $request->boolean('is_operational'),
+        ]);
+        return redirect()->back()->with('success', 'Expense Category updated.');
+    }
+
     public function destroyGstRate(GstRate $gstRate)
     {
         try {

@@ -16,6 +16,20 @@ class ExpenseController extends Controller
 
         $query = Expense::with(['category', 'paymentMethod']);
 
+        if ($request->filled('search')) {
+            $search = $request->query('search');
+            $query->where(function ($q) use ($search) {
+                $q->where('expenses.notes', 'like', "%{$search}%")
+                  ->orWhereHas('category', function ($catQuery) use ($search) {
+                      $catQuery->where('name', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        if ($request->filled('category_id')) {
+            $query->where('expenses.expense_category_id', $request->query('category_id'));
+        }
+
         switch ($sort) {
             case 'category':
                 $query->leftJoin('expense_categories', 'expenses.expense_category_id', '=', 'expense_categories.id')
@@ -40,7 +54,8 @@ class ExpenseController extends Controller
         }
 
         $expenses = $query->paginate(20)->withQueryString();
-        return view('expenses.index', compact('expenses'));
+        $categories = ExpenseCategory::all();
+        return view('expenses.index', compact('expenses', 'categories'));
     }
 
     public function create()
@@ -108,5 +123,19 @@ class ExpenseController extends Controller
         $request->validate(['ids' => 'required|array']);
         \App\Models\Expense::whereIn('id', $request->ids)->delete();
         return redirect()->route('expenses.index')->with('success', 'Selected expenses deleted successfully.');
+    }
+
+    public function bulkUpdateCategory(Request $request)
+    {
+        $validated = $request->validate([
+            'ids' => 'required|array',
+            'ids.*' => 'exists:expenses,id',
+            'expense_category_id' => 'required|exists:expense_categories,id',
+        ]);
+
+        \App\Models\Expense::whereIn('id', $validated['ids'])
+            ->update(['expense_category_id' => $validated['expense_category_id']]);
+
+        return redirect()->back()->with('success', 'Category updated for selected expenses.');
     }
 }

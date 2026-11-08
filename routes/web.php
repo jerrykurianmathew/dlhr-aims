@@ -32,6 +32,7 @@ Route::middleware('auth')->group(function () {
     Route::resource('rooms', App\Http\Controllers\RoomController::class);
     
     Route::post('expenses/bulk-delete', [App\Http\Controllers\ExpenseController::class, 'bulkDelete'])->name('expenses.bulk-delete');
+    Route::post('expenses/bulk-category', [App\Http\Controllers\ExpenseController::class, 'bulkUpdateCategory'])->name('expenses.bulk-category');
     Route::resource('expenses', App\Http\Controllers\ExpenseController::class);
     
     Route::post('advances/bulk-delete', [App\Http\Controllers\AdvanceController::class, 'bulkDelete'])->name('advances.bulk-delete');
@@ -44,6 +45,7 @@ Route::middleware('auth')->group(function () {
     Route::post('settings/gst', [App\Http\Controllers\SettingController::class, 'storeGstRate'])->name('settings.gst');
     Route::delete('settings/gst/{gstRate}', [App\Http\Controllers\SettingController::class, 'destroyGstRate'])->name('settings.gst.destroy');
     Route::post('settings/expense-category', [App\Http\Controllers\SettingController::class, 'storeExpenseCategory'])->name('settings.expense-category');
+    Route::patch('settings/expense-category/{category}', [App\Http\Controllers\SettingController::class, 'updateExpenseCategory'])->name('settings.expense-category.update');
     Route::delete('settings/expense-category/{category}', [App\Http\Controllers\SettingController::class, 'destroyExpenseCategory'])->name('settings.expense-category.destroy');
     Route::post('settings/account', [App\Http\Controllers\SettingController::class, 'storeAccount'])->name('settings.account');
     Route::delete('settings/account/{account}', [App\Http\Controllers\SettingController::class, 'destroyAccount'])->name('settings.account.destroy');
