@@ -97,6 +97,8 @@ class ReportController extends Controller
         extract($periodData);
 
         // 1. Accrual Revenue vs. GST Liability
+        $invoiceCount = Invoice::whereBetween('invoice_date', [$startDate, $endDate])->count();
+
         $actualRevenue = (float) Invoice::whereBetween('invoice_date', [$startDate, $endDate])
             ->selectRaw('COALESCE(SUM(taxable_amount + COALESCE(adjustment, 0)), 0) as revenue')
             ->value('revenue');
@@ -325,7 +327,7 @@ class ReportController extends Controller
 
         return view('reports.index', compact(
             'period', 'refDate', 'label', 'prevDate', 'nextDate',
-            'startDate', 'endDate', 'actualRevenue', 'gstLiability', 'totalIncome',
+            'startDate', 'endDate', 'invoiceCount', 'actualRevenue', 'gstLiability', 'totalIncome',
             'invoiceCashCollected', 'totalAdvances', 'totalExpenses', 'totalDrawings',
             'netIncome', 'trueCashFlow', 'gstSummary',
             'gstr1B2b', 'gstr1B2c', 'gstr1Hsn',

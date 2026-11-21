@@ -59,7 +59,12 @@
         <!-- Accrual P&L Summary Cards -->
         <div style="display:flex; flex-direction:column; gap:10px">
             <div style="font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted)">Resort Profitability (Accrual P&L — Excl. GST & Advances)</div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Total Invoices</div>
+                    <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:var(--text-main)">{{ number_format($invoiceCount) }}</div>
+                    <div style="font-size:11px; color:var(--text-muted)">Billed in selected period</div>
+                </div>
                 <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
                     <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">True Revenue (Excl. GST)</div>
                     <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.4 0.1 140)">₹{{ number_format($actualRevenue, 2) }}</div>
