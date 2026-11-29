@@ -4,10 +4,12 @@
             <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Daily</div>
             <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Advances & Bookings</h1>
         </div>
+        @if(auth()->user()?->canWriteOperations())
         <div style="display:flex; align-items:center; gap:10px">
             <button id="delete-selected-btn" onclick="submitBulkDelete()" style="display:none; padding:8px 14px; background:oklch(0.6 0.15 20); color:white; font-size:12.5px; font-weight:500; cursor:pointer; border:none; letter-spacing:0.01em; border-radius:2px;">Delete Selected</button>
             <a href="{{ route('advances.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New Advance</a>
         </div>
+        @endif
     </x-slot>
 
     <div style="display:flex; flex-direction:column; gap:20px">
@@ -59,6 +61,7 @@
                             @endif
                         </td>
                         <td style="padding:12px 16px; text-align:right">
+                            @if(auth()->user()?->canWriteOperations())
                             <div style="display:flex; gap:8px; justify-content:flex-end">
                                 <a href="{{ route('advances.edit', $advance) }}" style="color:var(--text-muted); text-decoration:none; font-size:12px">Edit</a>
                                 <form action="{{ route('advances.destroy', $advance) }}" method="POST" onsubmit="return confirm('Delete this advance?');" style="margin:0">
@@ -66,6 +69,9 @@
                                     <button type="submit" style="color:oklch(0.6 0.15 20); background:transparent; border:none; cursor:pointer; font-size:12px; padding:0">Delete</button>
                                 </form>
                             </div>
+                            @else
+                                <span style="font-size:12px; color:var(--text-muted)">View Only</span>
+                            @endif
                         </td>
                     </tr>
                     @empty

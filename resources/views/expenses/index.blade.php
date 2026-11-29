@@ -4,6 +4,7 @@
             <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Daily</div>
             <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Expenses</h1>
         </div>
+        @if(auth()->user()?->canWriteOperations())
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
             <div id="bulk-actions-bar" style="display:none; align-items:center; gap:8px">
                 <select id="bulk-category-select" style="padding:7px 10px; font-size:12.5px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
@@ -19,6 +20,7 @@
             </div>
             <a href="{{ route('expenses.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New Expense</a>
         </div>
+        @endif
     </x-slot>
 
     <div style="display:flex; flex-direction:column; gap:20px">
@@ -44,7 +46,9 @@
             <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
                 <thead>
                     <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
-                        <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
+                        @if(auth()->user()?->canWriteOperations())
+                            <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
+                        @endif
                         <x-sortable-header column="date" title="Date" defaultDirection="desc" :isDefault="true" />
                         <x-sortable-header column="category" title="Category" />
                         <x-sortable-header column="payment_method" title="Payment Method" />
@@ -56,7 +60,9 @@
                 <tbody>
                     @forelse($expenses as $expense)
                     <tr style="border-bottom:1px solid var(--border-color)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
-                        <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $expense->id }}" onclick="toggleRow()"></td>
+                        @if(auth()->user()?->canWriteOperations())
+                            <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $expense->id }}" onclick="toggleRow()"></td>
+                        @endif
                         <td style="padding:12px 16px">{{ \Carbon\Carbon::parse($expense->date)->format('d M Y') }}</td>
                         <td style="padding:12px 16px">
                             <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:{{ $expense->category->is_operational ? 'var(--border-light)' : 'oklch(0.92 0.05 60)' }}; color:{{ $expense->category->is_operational ? 'inherit' : 'oklch(0.45 0.12 50)' }}; font-size:11px; font-weight:500">
@@ -76,12 +82,19 @@
                             ₹{{ number_format($expense->amount, 2) }}
                         </td>
                         <td style="padding:12px 16px; text-align:right">
-                            <div style="display:flex; gap:8px; justify-content:flex-end">
-                                <a href="{{ route('expenses.edit', $expense) }}" style="color:var(--accent); text-decoration:none; font-size:12px">Edit</a>
-                                <form action="{{ route('expenses.destroy', $expense) }}" method="POST" onsubmit="return confirm('Delete this expense?');" style="margin:0">
-                                    @csrf @method('DELETE')
-                                    <button type="submit" style="color:oklch(0.6 0.15 20); background:transparent; border:none; cursor:pointer; font-size:12px; padding:0">Delete</button>
-                                </form>
+                            <div style="display:flex; gap:8px; justify-content:flex-end; align-items:center">
+                                @if($expense->receipt_image)
+                                    <a href="{{ Storage::url($expense->receipt_image) }}" target="_blank" style="color:var(--accent); text-decoration:none; font-size:12px">Receipt</a>
+                                @endif
+                                @if(auth()->user()?->canWriteOperations())
+                                    <a href="{{ route('expenses.edit', $expense) }}" style="color:var(--accent); text-decoration:none; font-size:12px">Edit</a>
+                                    <form action="{{ route('expenses.destroy', $expense) }}" method="POST" onsubmit="return confirm('Delete this expense?');" style="margin:0">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" style="color:oklch(0.6 0.15 20); background:transparent; border:none; cursor:pointer; font-size:12px; padding:0">Delete</button>
+                                    </form>
+                                @elseif(!$expense->receipt_image)
+                                    <span style="font-size:12px; color:var(--text-muted)">View Only</span>
+                                @endif
                             </div>
                         </td>
                     </tr>

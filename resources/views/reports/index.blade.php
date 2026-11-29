@@ -102,7 +102,7 @@
                     <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.15 250)">₹{{ number_format($totalAdvances, 2) }}</div>
                     <div style="font-size:11px; color:var(--text-muted)">New booking deposits in period</div>
                 </div>
-                @if((auth()->user()?->role ?? 'admin') === 'admin')
+                @if(auth()->user()?->canViewDrawings())
                 <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
                     <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Owner Withdrawals (Drawings)</div>
                     <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.55 0.15 50)">₹{{ number_format($totalDrawings, 2) }}</div>
@@ -218,7 +218,7 @@
 
         @php
             $exportParams = ['period' => $period, 'ref_date' => $refDate, 'start_date' => $startDate, 'end_date' => $endDate];
-            $isAdmin = (auth()->user()?->role ?? 'admin') === 'admin';
+            $isAdmin = auth()->user()?->canViewDrawings() ?? true;
         @endphp
 
         <!-- CA Compliance Tabs -->

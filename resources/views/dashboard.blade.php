@@ -9,7 +9,9 @@
                 <span style="font-size:9.5px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-muted)">FY</span>
                 <span style="font-family:'Source Serif 4',serif; font-size:13.5px; font-variant-numeric:tabular-nums">{{ date('y') }}-{{ date('y', strtotime('+1 year')) }}</span>
             </div>
-            <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; text-decoration:none" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New invoice</a>
+            @if(auth()->user()?->canWriteOperations())
+                <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; text-decoration:none" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New invoice</a>
+            @endif
         </div>
     </x-slot>
 
@@ -19,6 +21,7 @@
                 <span style="font-size:12.5px; color:var(--text-muted)">Position as on</span>
                 <span style="font-family:'Source Serif 4',serif; font-size:14px; font-variant-numeric:tabular-nums">{{ date('d/m/Y') }}</span>
             </div>
+            @if(auth()->user()?->canViewTotals())
             <div style="display:flex; align-items:center; gap:8px">
                 <span style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Layout</span>
                 <div style="display:flex; border:1px solid oklch(0.28 0.02 60 / 0.18)">
@@ -32,10 +35,12 @@
                     </div>
                 </div>
             </div>
+            @endif
         </div>
 
         <!-- Dashboard A -->
         <div x-show="layout === 'A'" style="display:flex; flex-direction:column; gap:20px">
+            @if(auth()->user()?->canViewTotals())
             <div class="grid grid-cols-2 lg:grid-cols-4 border border-[var(--border-color)] bg-[var(--bg-card)] *:p-4 *:flex *:flex-col *:gap-2">
                 <div>
                     <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Monthly Revenue (Excl. GST)</div>
@@ -52,7 +57,7 @@
                     <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.5 0.15 20)">
                         ₹{{ number_format($monthlyExpenses, 2) }}
                     </div>
-                    @if((auth()->user()?->role ?? 'admin') === 'admin')
+                    @if(auth()->user()?->canViewDrawings())
                         <div style="font-size:11px; color:var(--text-muted)">
                             Owner Withdrawals: <span style="font-variant-numeric:tabular-nums; font-weight:500; color:oklch(0.55 0.15 50)">₹{{ number_format($monthlyDrawings, 2) }}</span>
                         </div>
@@ -76,6 +81,35 @@
                     </div>
                 </div>
             </div>
+            @else
+            <!-- Operational Summary Cards for Manager (No Financial Total Sums) -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 border border-[var(--border-color)] bg-[var(--bg-card)] *:p-4 *:flex *:flex-col *:gap-2">
+                <div>
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Today's Invoices</div>
+                    <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:var(--accent)">
+                        {{ $todayInvoicesCount }}
+                    </div>
+                </div>
+                <div class="border-l border-[var(--border-color)]">
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Available Rooms</div>
+                    <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.4 0.1 140)">
+                        {{ max(0, $totalRooms - $occupiedRooms) }} / {{ $totalRooms }}
+                    </div>
+                </div>
+                <div class="border-t lg:border-t-0 lg:border-l border-[var(--border-color)]">
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Occupied Rooms</div>
+                    <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:oklch(0.5 0.15 20)">
+                        {{ $occupiedRooms }}
+                    </div>
+                </div>
+                <div class="border-t border-l lg:border-t-0 border-[var(--border-color)]">
+                    <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Total Clients</div>
+                    <div style="font-family:'Source Serif 4',serif; font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.01em; color:var(--text-main)">
+                        {{ $totalClients }}
+                    </div>
+                </div>
+            </div>
+            @endif
 
             <div class="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5">
                 <div style="display:flex; flex-direction:column; gap:20px">
@@ -159,22 +193,35 @@
                         <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Quick Actions</div>
                     </div>
                     <div style="padding:18px; display:flex; flex-direction:column; gap:10px">
-                        <a href="{{ route('expenses.create') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
-                            <span style="font-weight:500; font-size:13px">Record Expense</span>
-                            <span style="color:var(--text-muted)">&rarr;</span>
-                        </a>
-                        <a href="{{ route('advances.create') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
-                            <span style="font-weight:500; font-size:13px">Record Advance</span>
-                            <span style="color:var(--text-muted)">&rarr;</span>
-                        </a>
-                        <a href="{{ route('rooms.create') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
-                            <span style="font-weight:500; font-size:13px">Add Room</span>
-                            <span style="color:var(--text-muted)">&rarr;</span>
-                        </a>
-                        <a href="{{ route('reports.index') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
-                            <span style="font-weight:500; font-size:13px">View Reports</span>
-                            <span style="color:var(--text-muted)">&rarr;</span>
-                        </a>
+                        @if(auth()->user()?->canWriteOperations())
+                            <a href="{{ route('expenses.create') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                                <span style="font-weight:500; font-size:13px">Record Expense</span>
+                                <span style="color:var(--text-muted)">&rarr;</span>
+                            </a>
+                            <a href="{{ route('advances.create') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                                <span style="font-weight:500; font-size:13px">Record Advance</span>
+                                <span style="color:var(--text-muted)">&rarr;</span>
+                            </a>
+                            <a href="{{ route('rooms.create') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                                <span style="font-weight:500; font-size:13px">Add Room</span>
+                                <span style="color:var(--text-muted)">&rarr;</span>
+                            </a>
+                        @else
+                            <a href="{{ route('invoices.index') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                                <span style="font-weight:500; font-size:13px">View Invoices</span>
+                                <span style="color:var(--text-muted)">&rarr;</span>
+                            </a>
+                            <a href="{{ route('expenses.index') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                                <span style="font-weight:500; font-size:13px">View Expenses</span>
+                                <span style="color:var(--text-muted)">&rarr;</span>
+                            </a>
+                        @endif
+                        @if(auth()->user()?->canViewReports())
+                            <a href="{{ route('reports.index') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                                <span style="font-weight:500; font-size:13px">View Reports &amp; GST Exports</span>
+                                <span style="color:var(--text-muted)">&rarr;</span>
+                            </a>
+                        @endif
                     </div>
                 </div>
             </div>

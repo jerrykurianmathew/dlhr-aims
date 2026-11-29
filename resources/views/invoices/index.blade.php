@@ -4,10 +4,12 @@
             <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Daily</div>
             <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Invoices</h1>
         </div>
+        @if(auth()->user()?->canWriteOperations())
         <div style="display:flex; align-items:center; gap:10px">
             <button id="delete-selected-btn" onclick="submitBulkDelete()" style="display:none; padding:8px 14px; background:oklch(0.6 0.15 20); color:white; font-size:12.5px; font-weight:500; cursor:pointer; border:none; letter-spacing:0.01em; border-radius:2px;">Delete Selected</button>
             <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; text-decoration:none" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New invoice</a>
         </div>
+        @endif
     </x-slot>
 
     <div style="display:flex; flex-direction:column; gap:20px">
@@ -15,7 +17,9 @@
             <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13.5px">
                 <thead>
                     <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
-                        <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
+                        @if(auth()->user()?->canWriteOperations())
+                            <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
+                        @endif
                         <x-sortable-header column="invoice_number" title="Invoice No" />
                         <x-sortable-header column="invoice_date" title="Date" defaultDirection="desc" :isDefault="true" />
                         <x-sortable-header column="client" title="Client" />
@@ -27,7 +31,9 @@
                 <tbody>
                     @forelse ($invoices as $invoice)
                         <tr style="border-bottom:1px solid oklch(0.28 0.02 60 / 0.08)" onmouseover="this.style.background='oklch(0.28 0.02 60 / 0.03)'" onmouseout="this.style.background='transparent'">
-                            <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $invoice->id }}" onclick="toggleRow()"></td>
+                            @if(auth()->user()?->canWriteOperations())
+                                <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $invoice->id }}" onclick="toggleRow()"></td>
+                            @endif
                             <td style="padding:12px 16px; font-weight:500; font-family:'IBM Plex Mono',monospace; color:var(--accent)">
                                 <a href="{{ route('invoices.show', $invoice) }}" style="text-decoration:none">{{ $invoice->invoice_number }}</a>
                             </td>
@@ -37,12 +43,15 @@
                             <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; color:{{ $invoice->balance_due > 0 ? 'oklch(0.6 0.15 20)' : 'var(--accent)' }}">{{ number_format($invoice->balance_due, 2) }}</td>
                             <td style="padding:12px 16px; text-align:right">
                                 <a href="{{ route('invoices.show', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">View</a>
-                                <a href="{{ route('invoices.edit', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">Edit</a>
-                                <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" style="display:inline" onsubmit="return confirm('Are you sure you want to delete this invoice?');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" style="font-size:12px; color:oklch(0.6 0.15 20); background:transparent; border:none; padding:0; cursor:pointer">Delete</button>
-                                </form>
+                                <a href="{{ route('invoices.download', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">PDF</a>
+                                @if(auth()->user()?->canWriteOperations())
+                                    <a href="{{ route('invoices.edit', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">Edit</a>
+                                    <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" style="display:inline" onsubmit="return confirm('Are you sure you want to delete this invoice?');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" style="font-size:12px; color:oklch(0.6 0.15 20); background:transparent; border:none; padding:0; cursor:pointer">Delete</button>
+                                    </form>
+                                @endif
                             </td>
                         </tr>
                     @empty

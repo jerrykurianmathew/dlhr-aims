@@ -13,14 +13,18 @@
             <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Invoice {{ $invoice->invoice_number }}</h1>
         </div>
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap" class="noprint">
-            <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--accent); color:white; text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--accent-hover)'" onmouseout="this.style.background='var(--accent)'">+ New Invoice</a>
-            <a href="{{ route('invoices.edit', $invoice) }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">Edit Invoice</a>
+            @if(auth()->user()?->canWriteOperations())
+                <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--accent); color:white; text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--accent-hover)'" onmouseout="this.style.background='var(--accent)'">+ New Invoice</a>
+                <a href="{{ route('invoices.edit', $invoice) }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">Edit Invoice</a>
+            @endif
             <a href="{{ route('invoices.download', $invoice) }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">Download PDF</a>
             <button onclick="window.print()" style="padding:8px 14px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--bg-button-hover)'" onmouseout="this.style.background='var(--bg-button)'">Print</button>
-            <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" onsubmit="return confirm('Delete this invoice?');" style="display:inline">
-                @csrf @method('DELETE')
-                <button type="submit" style="padding:8px 14px; background:transparent; color:oklch(0.6 0.15 20); border:1px solid oklch(0.6 0.15 20 / 0.3); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px">Delete</button>
-            </form>
+            @if(auth()->user()?->canWriteOperations())
+                <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" onsubmit="return confirm('Delete this invoice?');" style="display:inline">
+                    @csrf @method('DELETE')
+                    <button type="submit" style="padding:8px 14px; background:transparent; color:oklch(0.6 0.15 20); border:1px solid oklch(0.6 0.15 20 / 0.3); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px">Delete</button>
+                </form>
+            @endif
         </div>
     </x-slot>
 
@@ -218,7 +222,9 @@
     <div style="max-width:800px; margin:40px auto; background:var(--bg-card); padding:40px; box-shadow:0 1px 3px rgba(0,0,0,0.1)" class="noprint">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px">
             <h2 style="margin:0; font-family:'Source Serif 4',serif; font-size:20px; font-weight:600">Payment History</h2>
-            <button onclick="document.getElementById('addPaymentModal').style.display='flex'" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Add Payment</button>
+            @if(auth()->user()?->canWriteOperations())
+                <button onclick="document.getElementById('addPaymentModal').style.display='flex'" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Add Payment</button>
+            @endif
         </div>
 
         @if($invoice->payments->count() > 0)
@@ -241,10 +247,12 @@
                     <td style="padding:12px; text-align:right; font-variant-numeric:tabular-nums; font-weight:500">₹{{ number_format($payment->amount, 2) }}</td>
                     <td style="padding:12px; text-align:right">
                         <a href="{{ route('invoices.payments.receipt', [$invoice, $payment]) }}" style="margin-right:10px; color:var(--text-main); text-decoration:none; font-size:12px">Receipt PDF</a>
-                        <form action="{{ route('invoices.payments.destroy', [$invoice, $payment]) }}" method="POST" onsubmit="return confirm('Delete this payment?');" style="display:inline">
-                            @csrf @method('DELETE')
-                            <button type="submit" style="background:none; border:none; color:oklch(0.6 0.15 20); font-size:12px; cursor:pointer">Delete</button>
-                        </form>
+                        @if(auth()->user()?->canWriteOperations())
+                            <form action="{{ route('invoices.payments.destroy', [$invoice, $payment]) }}" method="POST" onsubmit="return confirm('Delete this payment?');" style="display:inline">
+                                @csrf @method('DELETE')
+                                <button type="submit" style="background:none; border:none; color:oklch(0.6 0.15 20); font-size:12px; cursor:pointer">Delete</button>
+                            </form>
+                        @endif
                     </td>
                 </tr>
                 @endforeach

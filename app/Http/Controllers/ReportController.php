@@ -498,7 +498,7 @@ class ReportController extends Controller
                     ]);
                 }
             } elseif ($type === 'drawings-ledger') {
-                if (!(auth()->user()?->isAdmin() ?? false)) {
+                if (!(auth()->user()?->canViewDrawings() ?? false)) {
                     abort(403);
                 }
                 fputcsv($out, [

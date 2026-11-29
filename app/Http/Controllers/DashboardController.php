@@ -56,6 +56,8 @@ class DashboardController extends Controller
         $todayGst = (float) Invoice::whereDate('invoice_date', Carbon::today())
             ->sum('gst_amount');
 
+        $todayInvoicesCount = Invoice::whereDate('invoice_date', Carbon::today())->count();
+
         return view('dashboard', compact(
             'monthlyIncome',
             'monthlyGst',
@@ -63,6 +65,7 @@ class DashboardController extends Controller
             'monthlyDrawings',
             'todayIncome',
             'todayGst',
+            'todayInvoicesCount',
             'totalClients',
             'recentInvoices',
             'upcomingBookings',

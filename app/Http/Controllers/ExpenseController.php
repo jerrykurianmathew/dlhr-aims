@@ -14,10 +14,10 @@ class ExpenseController extends Controller
         $sort = $request->query('sort', 'date');
         $direction = strtolower($request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
 
-        $isAdmin = auth()->user()?->isAdmin() ?? false;
+        $canViewDrawings = auth()->user()?->canViewDrawings() ?? false;
         $query = Expense::with(['category', 'paymentMethod']);
 
-        if (!$isAdmin) {
+        if (!$canViewDrawings) {
             $query->whereHas('category', function ($q) {
                 $q->where('is_operational', true);
             });
@@ -62,7 +62,7 @@ class ExpenseController extends Controller
         }
 
         $expenses = $query->paginate(20)->withQueryString();
-        $categories = $isAdmin
+        $categories = $canViewDrawings
             ? ExpenseCategory::all()
             : ExpenseCategory::where('is_operational', true)->get();
         return view('expenses.index', compact('expenses', 'categories'));

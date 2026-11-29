@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use App\Models\GstRate;
 use App\Models\Account;
 use App\Models\ExpenseCategory;
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 
@@ -16,6 +17,7 @@ class SettingController extends Controller
         $gstRates = GstRate::all();
         $accounts = Account::all();
         $expenseCategories = ExpenseCategory::all();
+        $users = User::orderBy('id')->get();
 
         $propertySettings = [
             'property_name' => \App\Models\Setting::get('property_name', config('app.name')),
@@ -26,7 +28,7 @@ class SettingController extends Controller
             'property_email' => \App\Models\Setting::get('property_email', ''),
         ];
 
-        return view('settings.index', compact('gstRates', 'accounts', 'expenseCategories', 'propertySettings'));
+        return view('settings.index', compact('gstRates', 'accounts', 'expenseCategories', 'propertySettings', 'users'));
     }
 
     public function updatePropertySettings(Request $request)
@@ -166,5 +168,59 @@ class SettingController extends Controller
         $user->save();
 
         return redirect()->back()->with('success', 'Profile updated successfully.');
+    }
+
+    public function storeUser(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255|unique:users,email',
+            'password' => 'required|string|min:8',
+            'role' => 'required|in:admin,manager,ca',
+        ]);
+
+        User::create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => Hash::make($validated['password']),
+            'role' => $validated['role'],
+        ]);
+
+        return redirect()->back()->with('success', 'User account created successfully.');
+    }
+
+    public function updateUser(Request $request, User $user)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255|unique:users,email,' . $user->id,
+            'role' => 'required|in:admin,manager,ca',
+            'password' => 'nullable|string|min:8',
+        ]);
+
+        // Prevent demoting the last admin or oneself accidentally
+        if ($user->id === Auth::id() && $validated['role'] !== 'admin') {
+            return redirect()->back()->withErrors(['role' => 'You cannot remove Admin role from your own active account.']);
+        }
+
+        $user->name = $validated['name'];
+        $user->email = $validated['email'];
+        $user->role = $validated['role'];
+        if (!empty($validated['password'])) {
+            $user->password = Hash::make($validated['password']);
+        }
+        $user->save();
+
+        return redirect()->back()->with('success', 'User account updated successfully.');
+    }
+
+    public function destroyUser(User $user)
+    {
+        if ($user->id === Auth::id()) {
+            return redirect()->back()->withErrors(['user' => 'You cannot delete your own currently logged-in account.']);
+        }
+
+        $user->delete();
+        return redirect()->back()->with('success', 'User account deleted.');
     }
 }

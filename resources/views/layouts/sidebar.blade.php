@@ -80,6 +80,7 @@
 
         <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted); padding:16px 10px 6px">Review</div>
 
+        @if(auth()->user()?->canViewReports())
         <a href="{{ route('reports.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
             @if(request()->routeIs('reports.*'))
                 <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
@@ -87,18 +88,27 @@
             @endif
             <span style="position:relative; font-size:13px; font-weight:500">Reports</span>
         </a>
+        @endif
 
         <a href="{{ route('settings.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
             @if(request()->routeIs('settings.*'))
                 <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
                 <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
             @endif
-            <span style="position:relative; font-size:13px; font-weight:500">Masters &amp; Profile</span>
+            <span style="position:relative; font-size:13px; font-weight:500">{{ auth()->user()?->isAdmin() ? 'Masters & Profile' : 'My Profile' }}</span>
         </a>
     </nav>
 
-    <div style="padding:14px 20px; border-top:1px solid var(--border-color); display:flex; flex-direction:column; gap:6px">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px">
+    <div style="padding:14px 20px; border-top:1px solid var(--border-color); display:flex; flex-direction:column; gap:8px">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px">
+            <div style="font-size:12px; font-weight:600; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">
+                {{ auth()->user()?->name }}
+            </div>
+            <span style="padding:2px 7px; border-radius:10px; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; background:var(--border-light); color:var(--accent)">
+                {{ auth()->user()?->roleLabel() }}
+            </span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center">
             <form method="POST" action="{{ route('logout') }}" style="margin:0">
                 @csrf
                 <button type="submit" style="font-size:11px; cursor:pointer; color:var(--text-muted); background:transparent; border:none; padding:0; text-align:left; font-weight:500">Log out</button>

@@ -1,55 +1,99 @@
 <?php
 
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\InvoicePaymentController;
+use App\Http\Controllers\ClientController;
+use App\Http\Controllers\RoomController;
+use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\AdvanceController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SettingController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return redirect()->route('login');
 });
 
-
-Route::get('/dashboard', [App\Http\Controllers\DashboardController::class, 'index'])->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-    Route::get('/invoices/{invoice}/download', [App\Http\Controllers\InvoiceController::class, 'download'])->name('invoices.download');
-    Route::post('invoices/bulk-delete', [App\Http\Controllers\InvoiceController::class, 'bulkDelete'])->name('invoices.bulk-delete');
-    
-    // Invoice payments routes
-    Route::post('invoices/{invoice}/payments', [App\Http\Controllers\InvoicePaymentController::class, 'store'])->name('invoices.payments.store');
-    Route::delete('invoices/{invoice}/payments/{payment}', [App\Http\Controllers\InvoicePaymentController::class, 'destroy'])->name('invoices.payments.destroy');
-    Route::get('invoices/{invoice}/payments/{payment}/receipt', [App\Http\Controllers\InvoicePaymentController::class, 'downloadReceipt'])->name('invoices.payments.receipt');
-    
-    Route::resource('invoices', App\Http\Controllers\InvoiceController::class);
-    
-    Route::post('clients/bulk-delete', [App\Http\Controllers\ClientController::class, 'bulkDelete'])->name('clients.bulk-delete');
-    Route::resource('clients', App\Http\Controllers\ClientController::class);
-    
-    Route::post('rooms/bulk-delete', [App\Http\Controllers\RoomController::class, 'bulkDelete'])->name('rooms.bulk-delete');
-    Route::resource('rooms', App\Http\Controllers\RoomController::class);
-    
-    Route::post('expenses/bulk-delete', [App\Http\Controllers\ExpenseController::class, 'bulkDelete'])->name('expenses.bulk-delete');
-    Route::post('expenses/bulk-category', [App\Http\Controllers\ExpenseController::class, 'bulkUpdateCategory'])->name('expenses.bulk-category');
-    Route::resource('expenses', App\Http\Controllers\ExpenseController::class);
-    
-    Route::post('advances/bulk-delete', [App\Http\Controllers\AdvanceController::class, 'bulkDelete'])->name('advances.bulk-delete');
-    Route::resource('advances', App\Http\Controllers\AdvanceController::class);
-    Route::get('reports', [App\Http\Controllers\ReportController::class, 'index'])->name('reports.index');
-    Route::get('reports/export/{type}', [App\Http\Controllers\ReportController::class, 'exportCsv'])->name('reports.export');
+    // Operational Write Routes (Admin & Manager only — CA is read-only)
+    Route::middleware('role:admin,manager')->group(function () {
+        // Invoices write
+        Route::post('invoices/bulk-delete', [InvoiceController::class, 'bulkDelete'])->name('invoices.bulk-delete');
+        Route::get('invoices/create', [InvoiceController::class, 'create'])->name('invoices.create');
+        Route::post('invoices', [InvoiceController::class, 'store'])->name('invoices.store');
+        Route::get('invoices/{invoice}/edit', [InvoiceController::class, 'edit'])->name('invoices.edit');
+        Route::match(['put', 'patch'], 'invoices/{invoice}', [InvoiceController::class, 'update'])->name('invoices.update');
+        Route::delete('invoices/{invoice}', [InvoiceController::class, 'destroy'])->name('invoices.destroy');
 
-    Route::get('settings', [App\Http\Controllers\SettingController::class, 'index'])->name('settings.index');
-    Route::post('settings/property', [App\Http\Controllers\SettingController::class, 'updatePropertySettings'])->name('settings.property');
-    Route::post('settings/profile', [App\Http\Controllers\SettingController::class, 'updateProfile'])->name('settings.profile');
-    Route::post('settings/gst', [App\Http\Controllers\SettingController::class, 'storeGstRate'])->name('settings.gst');
-    Route::delete('settings/gst/{gstRate}', [App\Http\Controllers\SettingController::class, 'destroyGstRate'])->name('settings.gst.destroy');
-    Route::post('settings/expense-category', [App\Http\Controllers\SettingController::class, 'storeExpenseCategory'])->name('settings.expense-category');
-    Route::patch('settings/expense-category/{category}', [App\Http\Controllers\SettingController::class, 'updateExpenseCategory'])->name('settings.expense-category.update');
-    Route::delete('settings/expense-category/{category}', [App\Http\Controllers\SettingController::class, 'destroyExpenseCategory'])->name('settings.expense-category.destroy');
-    Route::post('settings/account', [App\Http\Controllers\SettingController::class, 'storeAccount'])->name('settings.account');
-    Route::delete('settings/account/{account}', [App\Http\Controllers\SettingController::class, 'destroyAccount'])->name('settings.account.destroy');
+        // Invoice payments write
+        Route::post('invoices/{invoice}/payments', [InvoicePaymentController::class, 'store'])->name('invoices.payments.store');
+        Route::delete('invoices/{invoice}/payments/{payment}', [InvoicePaymentController::class, 'destroy'])->name('invoices.payments.destroy');
+
+        // Clients write
+        Route::post('clients/bulk-delete', [ClientController::class, 'bulkDelete'])->name('clients.bulk-delete');
+        Route::resource('clients', ClientController::class)->except(['index', 'show']);
+
+        // Rooms write
+        Route::post('rooms/bulk-delete', [RoomController::class, 'bulkDelete'])->name('rooms.bulk-delete');
+        Route::resource('rooms', RoomController::class)->except(['index', 'show']);
+
+        // Expenses write
+        Route::post('expenses/bulk-delete', [ExpenseController::class, 'bulkDelete'])->name('expenses.bulk-delete');
+        Route::post('expenses/bulk-category', [ExpenseController::class, 'bulkUpdateCategory'])->name('expenses.bulk-category');
+        Route::resource('expenses', ExpenseController::class)->except(['index', 'show']);
+
+        // Advances write
+        Route::post('advances/bulk-delete', [AdvanceController::class, 'bulkDelete'])->name('advances.bulk-delete');
+        Route::resource('advances', AdvanceController::class)->except(['index', 'show']);
+    });
+
+    // Read-Only Operational Routes (Accessible by Admin, Manager, and CA)
+    Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
+    Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
+    Route::get('invoices/{invoice}/download', [InvoiceController::class, 'download'])->name('invoices.download');
+    Route::get('invoices/{invoice}/payments/{payment}/receipt', [InvoicePaymentController::class, 'downloadReceipt'])->name('invoices.payments.receipt');
+
+    Route::get('expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+    Route::get('advances', [AdvanceController::class, 'index'])->name('advances.index');
+    Route::get('clients', [ClientController::class, 'index'])->name('clients.index');
+    Route::get('rooms', [RoomController::class, 'index'])->name('rooms.index');
+
+    // Reports & CA Exports (Admin & CA only — Manager has no access to reports/totals)
+    Route::middleware('role:admin,ca')->group(function () {
+        Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('reports/export/{type}', [ReportController::class, 'exportCsv'])->name('reports.export');
+    });
+
+    // Settings & Profile
+    Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
+    Route::post('settings/profile', [SettingController::class, 'updateProfile'])->name('settings.profile');
+
+    // Admin-Only System, Financial Masters & User Management Routes
+    Route::middleware('role:admin')->group(function () {
+        Route::post('settings/property', [SettingController::class, 'updatePropertySettings'])->name('settings.property');
+        Route::post('settings/gst', [SettingController::class, 'storeGstRate'])->name('settings.gst');
+        Route::delete('settings/gst/{gstRate}', [SettingController::class, 'destroyGstRate'])->name('settings.gst.destroy');
+        Route::post('settings/expense-category', [SettingController::class, 'storeExpenseCategory'])->name('settings.expense-category');
+        Route::patch('settings/expense-category/{category}', [SettingController::class, 'updateExpenseCategory'])->name('settings.expense-category.update');
+        Route::delete('settings/expense-category/{category}', [SettingController::class, 'destroyExpenseCategory'])->name('settings.expense-category.destroy');
+        Route::post('settings/account', [SettingController::class, 'storeAccount'])->name('settings.account');
+        Route::delete('settings/account/{account}', [SettingController::class, 'destroyAccount'])->name('settings.account.destroy');
+
+        // User Management
+        Route::post('settings/users', [SettingController::class, 'storeUser'])->name('settings.users.store');
+        Route::patch('settings/users/{user}', [SettingController::class, 'updateUser'])->name('settings.users.update');
+        Route::delete('settings/users/{user}', [SettingController::class, 'destroyUser'])->name('settings.users.destroy');
+    });
 });
 
 require __DIR__.'/auth.php';
