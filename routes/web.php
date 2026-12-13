@@ -10,6 +10,7 @@ use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\AdvanceController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\ZohoSettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -34,6 +35,7 @@ Route::middleware('auth')->group(function () {
         Route::get('invoices/{invoice}/edit', [InvoiceController::class, 'edit'])->name('invoices.edit');
         Route::match(['put', 'patch'], 'invoices/{invoice}', [InvoiceController::class, 'update'])->name('invoices.update');
         Route::delete('invoices/{invoice}', [InvoiceController::class, 'destroy'])->name('invoices.destroy');
+        Route::post('invoices/{invoice}/sync-zoho', [InvoiceController::class, 'syncZoho'])->name('invoices.sync-zoho');
 
         // Invoice payments write
         Route::post('invoices/{invoice}/payments', [InvoicePaymentController::class, 'store'])->name('invoices.payments.store');
@@ -93,6 +95,15 @@ Route::middleware('auth')->group(function () {
         Route::post('settings/users', [SettingController::class, 'storeUser'])->name('settings.users.store');
         Route::patch('settings/users/{user}', [SettingController::class, 'updateUser'])->name('settings.users.update');
         Route::delete('settings/users/{user}', [SettingController::class, 'destroyUser'])->name('settings.users.destroy');
+
+        // Zoho Books Integration
+        Route::post('settings/zoho', [ZohoSettingsController::class, 'saveSettings'])->name('settings.zoho.save');
+        Route::get('settings/zoho/connect', [ZohoSettingsController::class, 'connect'])->name('settings.zoho.connect');
+        Route::get('settings/zoho/callback', [ZohoSettingsController::class, 'callback'])->name('settings.zoho.callback');
+        Route::post('settings/zoho/grant-token', [ZohoSettingsController::class, 'exchangeGrantToken'])->name('settings.zoho.grant-token');
+        Route::post('settings/zoho/fetch-metadata', [ZohoSettingsController::class, 'fetchMetadata'])->name('settings.zoho.fetch-metadata');
+        Route::post('settings/zoho/mappings', [ZohoSettingsController::class, 'saveMappings'])->name('settings.zoho.mappings');
+        Route::post('settings/zoho/disconnect', [ZohoSettingsController::class, 'disconnect'])->name('settings.zoho.disconnect');
     });
 });
 

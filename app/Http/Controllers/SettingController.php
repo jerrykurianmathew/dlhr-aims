@@ -6,13 +6,15 @@ use Illuminate\Http\Request;
 use App\Models\GstRate;
 use App\Models\Account;
 use App\Models\ExpenseCategory;
+use App\Models\Setting;
 use App\Models\User;
+use App\Services\ZohoBooksService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 
 class SettingController extends Controller
 {
-    public function index()
+    public function index(ZohoBooksService $zohoBooksService)
     {
         $gstRates = GstRate::all();
         $accounts = Account::all();
@@ -20,15 +22,30 @@ class SettingController extends Controller
         $users = User::orderBy('id')->get();
 
         $propertySettings = [
-            'property_name' => \App\Models\Setting::get('property_name', config('app.name')),
-            'property_address' => \App\Models\Setting::get('property_address', ''),
-            'property_gst' => \App\Models\Setting::get('property_gst', ''),
-            'property_logo' => \App\Models\Setting::get('property_logo', ''),
-            'property_phone' => \App\Models\Setting::get('property_phone', ''),
-            'property_email' => \App\Models\Setting::get('property_email', ''),
+            'property_name' => Setting::get('property_name', config('app.name')),
+            'property_address' => Setting::get('property_address', ''),
+            'property_gst' => Setting::get('property_gst', ''),
+            'property_logo' => Setting::get('property_logo', ''),
+            'property_phone' => Setting::get('property_phone', ''),
+            'property_email' => Setting::get('property_email', ''),
         ];
 
-        return view('settings.index', compact('gstRates', 'accounts', 'expenseCategories', 'propertySettings', 'users'));
+        $creds = $zohoBooksService->getCredentials();
+        $zohoSettings = [
+            'connected' => $zohoBooksService->isConfigured(),
+            'has_client_credentials' => $zohoBooksService->hasClientCredentials(),
+            'client_id' => $creds['client_id'],
+            'has_client_secret' => $creds['client_secret'] !== '',
+            'organization_id' => $creds['organization_id'],
+            'dc' => $creds['dc'],
+            'auto_sync' => Setting::get('zoho_auto_sync', '1') === '1',
+            'walkin_contact_id' => Setting::get('zoho_walkin_contact_id', ''),
+            'redirect_uri' => route('settings.zoho.callback'),
+            'cached_accounts' => $zohoBooksService->getCachedAccounts(),
+            'cached_taxes' => $zohoBooksService->getCachedTaxes(),
+        ];
+
+        return view('settings.index', compact('gstRates', 'accounts', 'expenseCategories', 'propertySettings', 'users', 'zohoSettings'));
     }
 
     public function updatePropertySettings(Request $request)

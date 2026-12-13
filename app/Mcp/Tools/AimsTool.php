@@ -108,6 +108,9 @@ abstract class AimsTool extends Tool
             'split_payment_method_id' => $invoice->split_payment_method_id,
             'balance_due' => round((float) $invoice->balance_due, 2),
             'status' => ((float) $invoice->balance_due) <= 0.009 ? 'paid' : 'unpaid',
+            'zoho_synced' => !empty($invoice->zoho_invoice_id) && empty($invoice->zoho_sync_error),
+            'zoho_invoice_id' => $invoice->zoho_invoice_id,
+            'zoho_sync_error' => $invoice->zoho_sync_error,
             'view_url' => route('invoices.show', $invoice),
             'pdf_url' => route('invoices.download', $invoice),
         ];

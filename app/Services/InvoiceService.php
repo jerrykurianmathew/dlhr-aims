@@ -13,6 +13,10 @@ use InvalidArgumentException;
 
 class InvoiceService
 {
+    public function __construct(
+        protected ZohoBooksService $zohoBooksService,
+    ) {}
+
     /**
      * Generate the next unique invoice number in INV-YYMM-NNNN format.
      */
@@ -35,7 +39,7 @@ class InvoiceService
      */
     public function createInvoice(array $data): Invoice
     {
-        return DB::transaction(function () use ($data): Invoice {
+        $invoice = DB::transaction(function () use ($data): Invoice {
             $appliedAdvanceIds = array_values(array_unique(array_map('intval', $data['applied_advance_ids'] ?? [])));
 
             if ($appliedAdvanceIds !== []) {
@@ -142,8 +146,12 @@ class InvoiceService
                 ]);
             }
 
-            return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account']);
+            return $invoice;
         });
+
+        $this->zohoBooksService->tryAutoSyncInvoice($invoice);
+
+        return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account']);
     }
 
     /**
@@ -151,7 +159,7 @@ class InvoiceService
      */
     public function addPayment(Invoice $invoice, array $data): InvoicePayment
     {
-        return DB::transaction(function () use ($invoice, $data): InvoicePayment {
+        $payment = DB::transaction(function () use ($invoice, $data): InvoicePayment {
             $payment = $invoice->payments()->create([
                 'amount' => (float) $data['amount'],
                 'payment_date' => $data['payment_date'],
@@ -163,7 +171,11 @@ class InvoiceService
                 'balance_due' => max(0.0, (float) $invoice->balance_due - (float) $payment->amount),
             ]);
 
-            return $payment->load('account');
+            return $payment;
         });
+
+        $this->zohoBooksService->tryAutoSyncPayment($invoice, $payment);
+
+        return $payment->fresh('account');
     }
 }

@@ -9,13 +9,16 @@ use App\Models\Room;
 use App\Models\GstRate;
 use App\Models\Account;
 use App\Services\InvoiceService;
+use App\Services\ZohoBooksService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class InvoiceController extends Controller
 {
     public function __construct(
         protected InvoiceService $invoiceService,
+        protected ZohoBooksService $zohoBooksService,
     ) {}
     public function index(Request $request)
     {
@@ -292,5 +295,20 @@ class InvoiceController extends Controller
         $request->validate(['ids' => 'required|array']);
         \App\Models\Invoice::whereIn('id', $request->ids)->delete();
         return redirect()->route('invoices.index')->with('success', 'Selected invoices deleted successfully.');
+    }
+
+    public function syncZoho(Invoice $invoice)
+    {
+        if (!$this->zohoBooksService->isConfigured()) {
+            return back()->withErrors(['zoho' => 'Zoho Books is not connected yet. Configure it in Settings -> Zoho Books.']);
+        }
+
+        try {
+            $this->zohoBooksService->syncInvoice($invoice);
+
+            return back()->with('success', 'Invoice and payments synced to Zoho Books.');
+        } catch (Throwable $e) {
+            return back()->withErrors(['zoho' => 'Zoho Books sync failed: ' . $e->getMessage()]);
+        }
     }
 }

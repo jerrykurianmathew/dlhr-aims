@@ -1,0 +1,761 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Account;
+use App\Models\Client;
+use App\Models\GstRate;
+use App\Models\Invoice;
+use App\Models\InvoicePayment;
+use App\Models\Setting;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
+
+class ZohoBooksService
+{
+    public const WALKIN_CONTACT_NAME = 'Walk-in Guest';
+
+    private const TOKEN_CACHE_KEY = 'zoho_books_access_token';
+
+    /**
+     * Two-digit Indian GST state code to Zoho two-letter state code map.
+     */
+    private const GST_STATE_CODES = [
+        '01' => 'JK', '02' => 'HP', '03' => 'PB', '04' => 'CH', '05' => 'UK',
+        '06' => 'HR', '07' => 'DL', '08' => 'RJ', '09' => 'UP', '10' => 'BR',
+        '11' => 'SK', '12' => 'AR', '13' => 'NL', '14' => 'MN', '15' => 'MZ',
+        '16' => 'TR', '17' => 'ML', '18' => 'AS', '19' => 'WB', '20' => 'JH',
+        '21' => 'OD', '22' => 'CG', '23' => 'MP', '24' => 'GJ', '26' => 'DN',
+        '27' => 'MH', '29' => 'KA', '30' => 'GA', '31' => 'LD', '32' => 'KL',
+        '33' => 'TN', '34' => 'PY', '35' => 'AN', '36' => 'TS', '37' => 'AP',
+        '38' => 'LA',
+    ];
+
+    public function getCredentials(): array
+    {
+        $clientId = Setting::get('zoho_client_id') ?: (string) config('services.zoho_books.client_id', '');
+        $orgId = Setting::get('zoho_organization_id') ?: (string) config('services.zoho_books.organization_id', '');
+        $dc = Setting::get('zoho_dc') ?: (string) config('services.zoho_books.dc', 'in');
+
+        $rawSecret = Setting::get('zoho_client_secret');
+        $clientSecret = $rawSecret
+            ? $this->decryptSecret($rawSecret)
+            : (string) config('services.zoho_books.client_secret', '');
+
+        $rawRefresh = Setting::get('zoho_refresh_token');
+        $refreshToken = $rawRefresh
+            ? $this->decryptSecret($rawRefresh)
+            : (string) config('services.zoho_books.refresh_token', '');
+
+        return [
+            'client_id' => trim((string) $clientId),
+            'client_secret' => trim((string) $clientSecret),
+            'organization_id' => trim((string) $orgId),
+            'refresh_token' => trim((string) $refreshToken),
+            'dc' => trim((string) $dc) ?: 'in',
+        ];
+    }
+
+    public function hasClientCredentials(): bool
+    {
+        $creds = $this->getCredentials();
+
+        return $creds['client_id'] !== ''
+            && $creds['client_secret'] !== ''
+            && $creds['organization_id'] !== '';
+    }
+
+    public function isConfigured(): bool
+    {
+        $creds = $this->getCredentials();
+
+        return $this->hasClientCredentials() && $creds['refresh_token'] !== '';
+    }
+
+    public function isAutoSyncEnabled(): bool
+    {
+        return $this->isConfigured() && Setting::get('zoho_auto_sync', '1') === '1';
+    }
+
+    public function saveCredentials(array $data): void
+    {
+        Setting::set('zoho_client_id', trim((string) ($data['client_id'] ?? '')));
+        Setting::set('zoho_organization_id', trim((string) ($data['organization_id'] ?? '')));
+        Setting::set('zoho_dc', trim((string) ($data['dc'] ?? 'in')) ?: 'in');
+        Setting::set('zoho_auto_sync', !empty($data['auto_sync']) ? '1' : '0');
+
+        if (!empty($data['client_secret'])) {
+            Setting::set('zoho_client_secret', Crypt::encryptString(trim((string) $data['client_secret'])));
+        }
+
+        Cache::forget(self::TOKEN_CACHE_KEY);
+    }
+
+    public function disconnect(): void
+    {
+        Setting::set('zoho_refresh_token', '');
+        Cache::forget(self::TOKEN_CACHE_KEY);
+    }
+
+    public function accountsBaseUrl(): string
+    {
+        $dc = $this->getCredentials()['dc'];
+
+        return "https://accounts.zoho.{$dc}";
+    }
+
+    public function apiBaseUrl(): string
+    {
+        $dc = $this->getCredentials()['dc'];
+
+        return "https://www.zohoapis.{$dc}/books/v3";
+    }
+
+    public function getAuthorizationUrl(string $redirectUri, string $state): string
+    {
+        $creds = $this->getCredentials();
+
+        return $this->accountsBaseUrl() . '/oauth/v2/auth?' . http_build_query([
+            'scope' => 'ZohoBooks.fullaccess.all',
+            'client_id' => $creds['client_id'],
+            'state' => $state,
+            'response_type' => 'code',
+            'redirect_uri' => $redirectUri,
+            'access_type' => 'offline',
+            'prompt' => 'consent',
+        ]);
+    }
+
+    public function exchangeGrantCode(string $code, ?string $redirectUri = null): void
+    {
+        $creds = $this->getCredentials();
+        if ($creds['client_id'] === '' || $creds['client_secret'] === '') {
+            throw new RuntimeException('Save Zoho Client ID and Client Secret before connecting.');
+        }
+
+        $params = [
+            'grant_type' => 'authorization_code',
+            'client_id' => $creds['client_id'],
+            'client_secret' => $creds['client_secret'],
+            'code' => trim($code),
+        ];
+
+        if ($redirectUri) {
+            $params['redirect_uri'] = $redirectUri;
+        }
+
+        $response = Http::timeout(20)
+            ->asForm()
+            ->post($this->accountsBaseUrl() . '/oauth/v2/token', $params);
+
+        $json = $response->json() ?? [];
+        if (!$response->successful() || empty($json['refresh_token']) && empty($json['access_token'])) {
+            $error = $json['error'] ?? $response->body();
+            throw new RuntimeException('Zoho OAuth token exchange failed: ' . $error);
+        }
+
+        if (!empty($json['refresh_token'])) {
+            Setting::set('zoho_refresh_token', Crypt::encryptString((string) $json['refresh_token']));
+        }
+
+        if (!empty($json['access_token'])) {
+            Cache::put(self::TOKEN_CACHE_KEY, (string) $json['access_token'], now()->addMinutes(50));
+        }
+    }
+
+    public function getAccessToken(): string
+    {
+        $cached = Cache::get(self::TOKEN_CACHE_KEY);
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
+
+        $creds = $this->getCredentials();
+        if (!$this->isConfigured()) {
+            throw new RuntimeException('Zoho Books is not connected yet.');
+        }
+
+        $response = Http::timeout(20)
+            ->asForm()
+            ->post($this->accountsBaseUrl() . '/oauth/v2/token', [
+                'grant_type' => 'refresh_token',
+                'client_id' => $creds['client_id'],
+                'client_secret' => $creds['client_secret'],
+                'refresh_token' => $creds['refresh_token'],
+            ]);
+
+        $json = $response->json() ?? [];
+        if (!$response->successful() || empty($json['access_token'])) {
+            $error = $json['error'] ?? $response->body();
+            throw new RuntimeException('Failed to refresh Zoho Books access token: ' . $error);
+        }
+
+        $token = (string) $json['access_token'];
+        Cache::put(self::TOKEN_CACHE_KEY, $token, now()->addMinutes(50));
+
+        return $token;
+    }
+
+    public function request(string $method, string $path, array $query = [], array $body = [], bool $retryOnUnauthorized = true): array
+    {
+        $creds = $this->getCredentials();
+        if ($creds['organization_id'] === '') {
+            throw new RuntimeException('Zoho Books Organization ID is missing.');
+        }
+
+        $token = $this->getAccessToken();
+        $queryParams = array_merge(['organization_id' => $creds['organization_id']], $query);
+        $url = rtrim($this->apiBaseUrl(), '/') . '/' . ltrim($path, '/') . '?' . http_build_query($queryParams);
+
+        $pending = Http::timeout(20)->withHeaders([
+            'Authorization' => 'Zoho-oauthtoken ' . $token,
+        ]);
+
+        $upperMethod = strtoupper($method);
+        $response = match ($upperMethod) {
+            'GET' => $pending->get($url),
+            'POST' => $body === [] ? $pending->post($url) : $pending->asJson()->post($url, $body),
+            'PUT' => $pending->asJson()->put($url, $body),
+            'DELETE' => $pending->delete($url),
+            default => throw new RuntimeException("Unsupported HTTP method: {$method}"),
+        };
+
+        if ($response->status() === 401 && $retryOnUnauthorized) {
+            Cache::forget(self::TOKEN_CACHE_KEY);
+
+            return $this->request($method, $path, $query, $body, false);
+        }
+
+        $json = $response->json();
+        if (!$response->successful() || (is_array($json) && isset($json['code']) && (int) $json['code'] !== 0)) {
+            $message = is_array($json) && !empty($json['message'])
+                ? (string) $json['message']
+                : ('HTTP ' . $response->status() . ': ' . Str::limit($response->body(), 300));
+
+            throw new RuntimeException($message);
+        }
+
+        return is_array($json) ? $json : [];
+    }
+
+    public function getCachedAccounts(): array
+    {
+        $raw = Setting::get('zoho_cached_accounts');
+        $decoded = $raw ? json_decode($raw, true) : null;
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    public function getCachedTaxes(): array
+    {
+        $raw = Setting::get('zoho_cached_taxes');
+        $decoded = $raw ? json_decode($raw, true) : null;
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * Fetch active Cash/Bank accounts and GST taxes/tax groups from Zoho Books and auto-map unmapped AIMS masters.
+     */
+    public function fetchAndAutoMapMetadata(): array
+    {
+        $accounts = [];
+        $page = 1;
+        do {
+            $resp = $this->request('GET', 'chartofaccounts', ['page' => $page, 'per_page' => 200]);
+            foreach ($resp['chartofaccounts'] ?? [] as $acct) {
+                $type = strtolower((string) ($acct['account_type'] ?? ''));
+                $isActive = (bool) ($acct['is_active'] ?? true);
+                if ($isActive && in_array($type, ['cash', 'bank'], true)) {
+                    $accounts[] = [
+                        'account_id' => (string) $acct['account_id'],
+                        'account_name' => (string) $acct['account_name'],
+                        'account_type' => $type,
+                    ];
+                }
+            }
+            $hasMore = (bool) ($resp['page_context']['has_more_page'] ?? false);
+            $page++;
+        } while ($hasMore && $page <= 5);
+
+        $taxes = [];
+        $seenTaxIds = [];
+        $taxesResp = $this->request('GET', 'settings/taxes');
+        foreach ($taxesResp['taxes'] ?? [] as $tax) {
+            $taxId = (string) ($tax['tax_id'] ?? '');
+            if ($taxId === '' || isset($seenTaxIds[$taxId])) {
+                continue;
+            }
+            $seenTaxIds[$taxId] = true;
+            $taxes[] = [
+                'tax_id' => $taxId,
+                'tax_name' => (string) ($tax['tax_name'] ?? 'Tax'),
+                'tax_percentage' => (float) ($tax['tax_percentage'] ?? 0),
+                'tax_type' => (string) ($tax['tax_type'] ?? ''),
+            ];
+        }
+
+        Setting::set('zoho_cached_accounts', json_encode($accounts));
+        Setting::set('zoho_cached_taxes', json_encode($taxes));
+
+        $this->autoMapAccounts($accounts);
+        $this->autoMapGstRates($taxes);
+
+        return [
+            'accounts' => $accounts,
+            'taxes' => $taxes,
+        ];
+    }
+
+    public function autoMapAccounts(array $zohoAccounts): void
+    {
+        if ($zohoAccounts === []) {
+            return;
+        }
+
+        foreach (Account::all() as $account) {
+            if (!empty($account->zoho_account_id)) {
+                continue;
+            }
+
+            $isCash = preg_match('/cash/i', (string) $account->name) === 1;
+            $matched = $isCash
+                ? ($this->findZohoAccountByName($zohoAccounts, 'Petty Cash')
+                    ?? collect($zohoAccounts)->firstWhere('account_type', 'cash'))
+                : ($this->findZohoAccountByName($zohoAccounts, 'Dream Land Hill Residency')
+                    ?? $this->findZohoAccountByName($zohoAccounts, 'Dream Land'));
+
+            if ($matched) {
+                $account->update([
+                    'zoho_account_id' => $matched['account_id'],
+                    'zoho_payment_mode' => $account->zoho_payment_mode ?: ($isCash ? 'cash' : 'upi'),
+                ]);
+            }
+        }
+    }
+
+    public function autoMapGstRates(array $zohoTaxes): void
+    {
+        if ($zohoTaxes === []) {
+            return;
+        }
+
+        foreach (GstRate::all() as $rate) {
+            if (!empty($rate->zoho_tax_id)) {
+                continue;
+            }
+
+            $pct = (float) $rate->rate_percentage;
+            if ($pct <= 0.0) {
+                continue;
+            }
+
+            $matches = collect($zohoTaxes)->filter(
+                fn (array $t): bool => abs(((float) $t['tax_percentage']) - $pct) < 0.01
+            );
+
+            $preferred = $matches->firstWhere('tax_type', 'tax_group') ?? $matches->first();
+            if ($preferred) {
+                $rate->update(['zoho_tax_id' => $preferred['tax_id']]);
+            }
+        }
+    }
+
+    /**
+     * Resolve or create the Zoho Books contact for an invoice (single "Walk-in Guest" for one-time guests).
+     */
+    public function resolveCustomerId(Invoice $invoice): string
+    {
+        if (!$invoice->client_id) {
+            $cachedId = trim((string) Setting::get('zoho_walkin_contact_id', ''));
+            if ($cachedId !== '') {
+                return $cachedId;
+            }
+
+            $search = $this->request('GET', 'contacts', ['contact_name' => self::WALKIN_CONTACT_NAME]);
+            foreach ($search['contacts'] ?? [] as $contact) {
+                if (strcasecmp((string) ($contact['contact_name'] ?? ''), self::WALKIN_CONTACT_NAME) === 0) {
+                    $contactId = (string) $contact['contact_id'];
+                    Setting::set('zoho_walkin_contact_id', $contactId);
+
+                    return $contactId;
+                }
+            }
+
+            $created = $this->request('POST', 'contacts', [], [
+                'contact_name' => self::WALKIN_CONTACT_NAME,
+                'contact_type' => 'customer',
+                'gst_treatment' => 'consumer',
+            ]);
+            $contactId = (string) ($created['contact']['contact_id'] ?? '');
+            if ($contactId === '') {
+                throw new RuntimeException('Failed to create Walk-in Guest contact in Zoho Books.');
+            }
+            Setting::set('zoho_walkin_contact_id', $contactId);
+
+            return $contactId;
+        }
+
+        /** @var Client $client */
+        $client = $invoice->client()->firstOrFail();
+        if (!empty($client->zoho_contact_id)) {
+            return (string) $client->zoho_contact_id;
+        }
+
+        $search = $this->request('GET', 'contacts', ['contact_name' => $client->name]);
+        foreach ($search['contacts'] ?? [] as $contact) {
+            $nameMatches = strcasecmp((string) ($contact['contact_name'] ?? ''), (string) $client->name) === 0;
+            $gstMatches = !empty($client->gst_number)
+                && strcasecmp((string) ($contact['gst_no'] ?? ''), (string) $client->gst_number) === 0;
+            if ($nameMatches || $gstMatches) {
+                $contactId = (string) $contact['contact_id'];
+                $client->update(['zoho_contact_id' => $contactId]);
+
+                return $contactId;
+            }
+        }
+
+        $payload = [
+            'contact_name' => $client->name,
+            'contact_type' => 'customer',
+            'gst_treatment' => !empty($client->gst_number) ? 'business_gst' : 'consumer',
+        ];
+        if (!empty($client->company_name)) {
+            $payload['company_name'] = $client->company_name;
+        }
+        if (!empty($client->gst_number)) {
+            $payload['gst_no'] = trim((string) $client->gst_number);
+            $payload['place_of_supply'] = $this->gstStateCode($client->gst_number);
+        }
+        if (!empty($client->email) || !empty($client->phone)) {
+            $payload['contact_persons'] = [[
+                'first_name' => $client->name,
+                'email' => $client->email ?: null,
+                'phone' => $client->phone ?: null,
+                'is_primary_contact' => true,
+            ]];
+        }
+
+        $created = $this->request('POST', 'contacts', [], $payload);
+        $contactId = (string) ($created['contact']['contact_id'] ?? '');
+        if ($contactId === '') {
+            throw new RuntimeException("Failed to create Zoho Books contact for {$client->name}.");
+        }
+
+        $client->update(['zoho_contact_id' => $contactId]);
+
+        return $contactId;
+    }
+
+    /**
+     * Non-blocking auto-sync wrapper used during invoice creation.
+     */
+    public function tryAutoSyncInvoice(Invoice $invoice): void
+    {
+        if (!$this->isAutoSyncEnabled()) {
+            return;
+        }
+
+        try {
+            $this->syncInvoice($invoice);
+        } catch (Throwable $e) {
+            Log::warning('Zoho Books auto-sync failed for invoice ' . $invoice->invoice_number . ': ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Non-blocking auto-sync wrapper used when adding a subsequent invoice payment.
+     */
+    public function tryAutoSyncPayment(Invoice $invoice, InvoicePayment $payment): void
+    {
+        if (!$this->isAutoSyncEnabled()) {
+            return;
+        }
+
+        try {
+            $this->syncInvoice($invoice);
+        } catch (Throwable $e) {
+            Log::warning('Zoho Books auto-sync failed for payment #' . $payment->id . ' on ' . $invoice->invoice_number . ': ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Idempotently sync an AIMS invoice and all unsynced initial, split, and subsequent payments to Zoho Books.
+     */
+    public function syncInvoice(Invoice $invoice): Invoice
+    {
+        $invoice->loadMissing(['client', 'items.room', 'items.gstRate']);
+        $invoice->load('payments.account');
+
+        try {
+            $customerId = $this->resolveCustomerId($invoice);
+
+            // Step A: Create invoice in Zoho ONLY if zoho_invoice_id is not already recorded
+            if (empty($invoice->zoho_invoice_id)) {
+                $lineItems = [];
+                foreach ($invoice->items as $item) {
+                    $roomNumber = $item->room?->room_number ?? 'N/A';
+                    $roomType = $item->room?->room_type;
+                    $line = [
+                        'name' => 'Room ' . $roomNumber . ($roomType ? " ({$roomType})" : ''),
+                        'rate' => round((float) $item->base_rate, 2),
+                        'quantity' => (int) $item->nights,
+                        'hsn_or_sac' => '996311',
+                    ];
+
+                    if (!empty($item->discount_type) && (float) ($item->discount_value ?? 0) > 0) {
+                        $line['discount'] = $item->discount_type === 'percentage'
+                            ? ((float) $item->discount_value . '%')
+                            : round((float) $item->discount_value, 2);
+                    }
+
+                    if ($item->gstRate && (float) $item->gstRate->rate_percentage > 0) {
+                        if (empty($item->gstRate->zoho_tax_id)) {
+                            $this->attemptLazyMetadataMap();
+                            $item->gstRate->refresh();
+                        }
+                        if (empty($item->gstRate->zoho_tax_id)) {
+                            throw new RuntimeException("GST Rate '{$item->gstRate->name}' ({$item->gstRate->rate_percentage}%) is not mapped to a Zoho tax/tax group. Configure it in Settings -> Zoho Books.");
+                        }
+                        $line['tax_id'] = (string) $item->gstRate->zoho_tax_id;
+                    }
+
+                    $lineItems[] = $line;
+                }
+
+                $notesParts = [];
+                if (!$invoice->client_id && !empty($invoice->client_name)) {
+                    $notesParts[] = 'Guest: ' . $invoice->client_name;
+                }
+                if ($invoice->check_in_date || $invoice->check_out_date) {
+                    $notesParts[] = trim('Stay: ' . ($invoice->check_in_date ?: '-') . ' to ' . ($invoice->check_out_date ?: '-'));
+                }
+                if ((float) ($invoice->advance_paid ?? 0) > 0) {
+                    $notesParts[] = 'Advance applied in AIMS: ₹' . number_format((float) $invoice->advance_paid, 2);
+                }
+                if (!empty($invoice->customer_notes)) {
+                    $notesParts[] = (string) $invoice->customer_notes;
+                }
+
+                // Intentionally omit `invoice_number` and `ignore_auto_number_generation` so Zoho assigns its own number
+                // and AIMS keeps its own invoice_number untouched.
+                $payload = [
+                    'customer_id' => $customerId,
+                    'reference_number' => $invoice->invoice_number,
+                    'date' => $invoice->invoice_date,
+                    'due_date' => $invoice->invoice_date,
+                    'place_of_supply' => $this->gstStateCode($invoice->client?->gst_number),
+                    'gst_treatment' => !empty($invoice->client?->gst_number) ? 'business_gst' : 'consumer',
+                    'is_discount_before_tax' => true,
+                    'discount_type' => 'item_level',
+                    'line_items' => $lineItems,
+                ];
+
+                if (!empty($invoice->client?->gst_number)) {
+                    $payload['gst_no'] = trim((string) $invoice->client->gst_number);
+                }
+                if (abs((float) ($invoice->adjustment ?? 0)) > 0.0001) {
+                    $payload['adjustment'] = round((float) $invoice->adjustment, 2);
+                    $payload['adjustment_description'] = 'Adjustment';
+                }
+                if ($notesParts !== []) {
+                    $payload['notes'] = implode("\n", $notesParts);
+                }
+
+                $created = $this->request('POST', 'invoices', [], $payload);
+                $zohoInvoiceId = (string) ($created['invoice']['invoice_id'] ?? '');
+                if ($zohoInvoiceId === '') {
+                    throw new RuntimeException('Zoho Books did not return an invoice_id.');
+                }
+
+                // Save zoho_invoice_id immediately so a later payment failure never causes duplicate invoices on retry.
+                $invoice->update(['zoho_invoice_id' => $zohoInvoiceId]);
+
+                // Mark invoice as Sent so Zoho opens it for payments / receivables.
+                $this->request('POST', "invoices/{$zohoInvoiceId}/status/sent");
+            }
+
+            $zohoInvoiceId = (string) $invoice->zoho_invoice_id;
+            $initialPaymentDate = $invoice->payment_date ?: $invoice->invoice_date;
+
+            // Step B: Sync initial payment once
+            if ((float) ($invoice->payment_amount ?? 0) > 0 && empty($invoice->zoho_payment_id)) {
+                $paymentId = $this->createZohoPayment(
+                    $customerId,
+                    $zohoInvoiceId,
+                    (float) $invoice->payment_amount,
+                    $initialPaymentDate,
+                    $invoice->payment_method_id,
+                    $invoice->invoice_number,
+                );
+                $invoice->update(['zoho_payment_id' => $paymentId]);
+            }
+
+            // Step C: Sync split payment once
+            if ((float) ($invoice->split_payment_amount ?? 0) > 0 && empty($invoice->zoho_split_payment_id)) {
+                $splitPaymentId = $this->createZohoPayment(
+                    $customerId,
+                    $zohoInvoiceId,
+                    (float) $invoice->split_payment_amount,
+                    $initialPaymentDate,
+                    $invoice->split_payment_method_id,
+                    $invoice->invoice_number . '-SPLIT',
+                );
+                $invoice->update(['zoho_split_payment_id' => $splitPaymentId]);
+            }
+
+            // Step D: Sync any unsynced subsequent InvoicePayment entries
+            foreach ($invoice->payments as $subPayment) {
+                if ((float) $subPayment->amount > 0 && empty($subPayment->zoho_payment_id)) {
+                    $subZohoPaymentId = $this->createZohoPayment(
+                        $customerId,
+                        $zohoInvoiceId,
+                        (float) $subPayment->amount,
+                        $subPayment->payment_date,
+                        $subPayment->payment_method_id,
+                        $subPayment->notes ?: ($invoice->invoice_number . '-PAY-' . $subPayment->id),
+                    );
+                    $subPayment->update(['zoho_payment_id' => $subZohoPaymentId]);
+                }
+            }
+
+            $invoice->update([
+                'zoho_synced_at' => now(),
+                'zoho_sync_error' => null,
+            ]);
+
+            return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account']);
+        } catch (Throwable $e) {
+            $invoice->update([
+                'zoho_sync_error' => Str::limit($e->getMessage(), 1000),
+            ]);
+
+            throw $e;
+        }
+    }
+
+    protected function createZohoPayment(
+        string $customerId,
+        string $zohoInvoiceId,
+        float $amount,
+        string $date,
+        ?int $aimsAccountId,
+        ?string $referenceNumber = null,
+    ): string {
+        [$zohoAccountId, $paymentMode] = $this->resolvePaymentAccountAndMode($aimsAccountId);
+
+        $payload = [
+            'customer_id' => $customerId,
+            'payment_mode' => $paymentMode,
+            'account_id' => $zohoAccountId,
+            'amount' => round($amount, 2),
+            'date' => $date,
+            'invoices' => [[
+                'invoice_id' => $zohoInvoiceId,
+                'amount_applied' => round($amount, 2),
+            ]],
+        ];
+
+        if ($referenceNumber !== null && trim($referenceNumber) !== '') {
+            $payload['reference_number'] = Str::limit(trim($referenceNumber), 100, '');
+        }
+
+        $created = $this->request('POST', 'customerpayments', [], $payload);
+        $paymentId = (string) ($created['payment']['payment_id'] ?? '');
+        if ($paymentId === '') {
+            throw new RuntimeException('Zoho Books did not return a payment_id.');
+        }
+
+        return $paymentId;
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    protected function resolvePaymentAccountAndMode(?int $aimsAccountId): array
+    {
+        if (!$aimsAccountId) {
+            throw new RuntimeException('A payment amount was recorded without selecting a Deposit To account. Please select an account and retry Zoho sync.');
+        }
+
+        $account = Account::find($aimsAccountId);
+        if (!$account) {
+            throw new RuntimeException("Payment account #{$aimsAccountId} not found.");
+        }
+
+        if (empty($account->zoho_account_id)) {
+            $this->attemptLazyMetadataMap();
+            $account->refresh();
+        }
+
+        if (empty($account->zoho_account_id)) {
+            throw new RuntimeException("AIMS account '{$account->name}' is not mapped to a Zoho Books account. Map it in Settings -> Zoho Books.");
+        }
+
+        $isCash = preg_match('/cash/i', (string) $account->name) === 1;
+        $mode = $account->zoho_payment_mode ?: ($isCash ? 'cash' : 'upi');
+
+        return [(string) $account->zoho_account_id, $mode];
+    }
+
+    protected function attemptLazyMetadataMap(): void
+    {
+        $cachedAccounts = $this->getCachedAccounts();
+        $cachedTaxes = $this->getCachedTaxes();
+
+        if ($cachedAccounts !== [] || $cachedTaxes !== []) {
+            $this->autoMapAccounts($cachedAccounts);
+            $this->autoMapGstRates($cachedTaxes);
+
+            return;
+        }
+
+        $this->fetchAndAutoMapMetadata();
+    }
+
+    protected function findZohoAccountByName(array $zohoAccounts, string $needle): ?array
+    {
+        $lower = mb_strtolower($needle);
+
+        foreach ($zohoAccounts as $acct) {
+            if (mb_strtolower((string) $acct['account_name']) === $lower) {
+                return $acct;
+            }
+        }
+
+        foreach ($zohoAccounts as $acct) {
+            if (str_contains(mb_strtolower((string) $acct['account_name']), $lower)) {
+                return $acct;
+            }
+        }
+
+        return null;
+    }
+
+    protected function gstStateCode(?string $gstin): string
+    {
+        $trimmed = trim((string) $gstin);
+        if (strlen($trimmed) >= 2) {
+            $prefix = substr($trimmed, 0, 2);
+            if (isset(self::GST_STATE_CODES[$prefix])) {
+                return self::GST_STATE_CODES[$prefix];
+            }
+        }
+
+        return 'KL';
+    }
+
+    private function decryptSecret(string $value): string
+    {
+        try {
+            return Crypt::decryptString($value);
+        } catch (Throwable) {
+            return $value;
+        }
+    }
+}

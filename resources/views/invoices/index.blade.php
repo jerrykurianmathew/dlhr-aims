@@ -36,6 +36,11 @@
                             @endif
                             <td style="padding:12px 16px; font-weight:500; font-family:'IBM Plex Mono',monospace; color:var(--accent)">
                                 <a href="{{ route('invoices.show', $invoice) }}" style="text-decoration:none">{{ $invoice->invoice_number }}</a>
+                                @if($invoice->zoho_sync_error)
+                                    <span title="{{ $invoice->zoho_sync_error }}" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.95 0.05 20); color:oklch(0.55 0.15 20)">Zoho !</span>
+                                @elseif($invoice->zoho_invoice_id)
+                                    <span title="Synced to Zoho Books (ID: {{ $invoice->zoho_invoice_id }})" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.92 0.06 155); color:var(--accent)">Zoho ✓</span>
+                                @endif
                             </td>
                             <td style="padding:12px 16px; font-variant-numeric:tabular-nums">{{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d/m/Y') }}</td>
                             <td style="padding:12px 16px;">{{ $invoice->client?->name ?? $invoice->client_name ?? '-' }}</td>

@@ -14,6 +14,21 @@
         </div>
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap" class="noprint">
             @if(auth()->user()?->canWriteOperations())
+                @php
+                    $zohoHasUnsyncedInitial = ((float) ($invoice->payment_amount ?? 0) > 0 && empty($invoice->zoho_payment_id));
+                    $zohoHasUnsyncedSplit = ((float) ($invoice->split_payment_amount ?? 0) > 0 && empty($invoice->zoho_split_payment_id));
+                    $zohoHasUnsyncedSub = $invoice->payments->contains(fn ($p) => (float) $p->amount > 0 && empty($p->zoho_payment_id));
+                    $zohoNeedsSync = empty($invoice->zoho_invoice_id) || !empty($invoice->zoho_sync_error) || $zohoHasUnsyncedInitial || $zohoHasUnsyncedSplit || $zohoHasUnsyncedSub;
+                    $zohoBtnLabel = !empty($invoice->zoho_sync_error)
+                        ? 'Retry Zoho Sync'
+                        : (empty($invoice->zoho_invoice_id)
+                            ? 'Sync to Zoho'
+                            : ($zohoNeedsSync ? 'Sync Payments to Zoho' : 'Synced to Zoho ✓'));
+                @endphp
+                <form action="{{ route('invoices.sync-zoho', $invoice) }}" method="POST" style="display:inline; margin:0">
+                    @csrf
+                    <button type="submit" style="padding:8px 14px; background:{{ !empty($invoice->zoho_sync_error) ? 'oklch(0.6 0.15 20)' : ($zohoNeedsSync ? 'var(--bg-button)' : 'oklch(0.92 0.06 155)') }}; color:{{ !empty($invoice->zoho_sync_error) ? 'white' : ($zohoNeedsSync ? 'var(--text-main)' : 'var(--accent)') }}; border:1px solid {{ !empty($invoice->zoho_sync_error) ? 'oklch(0.6 0.15 20)' : 'var(--border-color)' }}; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px">{{ $zohoBtnLabel }}</button>
+                </form>
                 <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--accent); color:white; text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--accent-hover)'" onmouseout="this.style.background='var(--accent)'">+ New Invoice</a>
                 <a href="{{ route('invoices.edit', $invoice) }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">Edit Invoice</a>
             @endif
@@ -27,6 +42,23 @@
             @endif
         </div>
     </x-slot>
+
+    @if($invoice->zoho_invoice_id || $invoice->zoho_sync_error)
+    <div style="max-width:800px; margin:0 auto 16px; padding:12px 16px; background:var(--bg-card); border:1px solid {{ $invoice->zoho_sync_error ? 'oklch(0.6 0.15 20 / 0.5)' : 'var(--border-color)' }}; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; font-size:12.5px" class="noprint">
+        <div>
+            @if($invoice->zoho_sync_error)
+                <strong style="color:oklch(0.6 0.15 20)">Zoho Books Sync Error:</strong>
+                <span style="color:var(--text-muted)">{{ $invoice->zoho_sync_error }}</span>
+            @else
+                <strong style="color:var(--accent)">Zoho Books Synced</strong>
+                <span style="color:var(--text-muted); margin-left:6px">
+                    ID: <code style="font-family:'IBM Plex Mono',monospace">{{ $invoice->zoho_invoice_id }}</code>
+                    @if($invoice->zoho_synced_at) · {{ \Carbon\Carbon::parse($invoice->zoho_synced_at)->format('d M Y, h:i A') }} @endif
+                </span>
+            @endif
+        </div>
+    </div>
+    @endif
 
     <div style="max-width:800px; margin:0 auto; background:var(--bg-card); padding:40px; box-shadow:0 1px 3px rgba(0,0,0,0.1)">
         

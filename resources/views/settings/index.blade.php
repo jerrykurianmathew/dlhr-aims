@@ -6,13 +6,22 @@
         </div>
     </x-slot>
 
-    <div x-data="{ tab: '{{ auth()->user()?->isAdmin() ? 'property' : 'admin' }}' }" style="display:flex; flex-direction:column; gap:24px; max-width:960px">
+    @php
+        $initialTab = auth()->user()?->isAdmin()
+            ? (session('settings_tab', request()->query('tab', 'property')))
+            : 'admin';
+        if (!in_array($initialTab, ['property', 'financial', 'users', 'zoho', 'admin'], true)) {
+            $initialTab = auth()->user()?->isAdmin() ? 'property' : 'admin';
+        }
+    @endphp
+    <div x-data="{ tab: '{{ $initialTab }}' }" style="display:flex; flex-direction:column; gap:24px; max-width:960px">
         
         <!-- Tabs Navigation -->
         <div style="display:flex; gap:16px; border-bottom:1px solid var(--border-color); flex-wrap:wrap">
             @if(auth()->user()?->isAdmin())
                 <button type="button" @click="tab = 'property'" :style="tab === 'property' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:12px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:14px; transition:all 0.2s; margin-bottom:-1px">Property Details</button>
                 <button type="button" @click="tab = 'financial'" :style="tab === 'financial' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:12px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:14px; transition:all 0.2s; margin-bottom:-1px">Financial Settings</button>
+                <button type="button" @click="tab = 'zoho'" :style="tab === 'zoho' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:12px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:14px; transition:all 0.2s; margin-bottom:-1px">Zoho Books</button>
                 <button type="button" @click="tab = 'users'" :style="tab === 'users' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:12px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:14px; transition:all 0.2s; margin-bottom:-1px">Users &amp; Access Levels</button>
             @endif
             <button type="button" @click="tab = 'admin'" :style="tab === 'admin' ? 'border-bottom:2px solid var(--text-main); font-weight:600; color:var(--text-main)' : 'color:var(--text-muted)'" style="padding:12px 16px; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; font-size:14px; transition:all 0.2s; margin-bottom:-1px">My Profile</button>
@@ -211,6 +220,213 @@
                 </div>
             </div>
         </div>
+
+        @if(auth()->user()?->isAdmin())
+        <!-- Zoho Books Integration -->
+        <div x-show="tab === 'zoho'" style="display:none; flex-direction:column; gap:20px">
+            <!-- Connection Status Banner -->
+            <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:16px 20px; border-radius:2px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px">
+                <div>
+                    <div style="font-size:14px; font-weight:600; display:flex; align-items:center; gap:8px">
+                        Zoho Books Sync
+                        @if($zohoSettings['connected'])
+                            <span style="padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.92 0.06 155); color:var(--accent)">Connected</span>
+                        @else
+                            <span style="padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.95 0.04 50); color:oklch(0.55 0.14 40)">Not Connected</span>
+                        @endif
+                    </div>
+                    <div style="font-size:12px; color:var(--text-muted); margin-top:4px">
+                        Auto-syncs created invoices and payments (initial, split &amp; subsequent) to Zoho Books while letting Zoho generate its own invoice numbers.
+                    </div>
+                </div>
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+                    @if($zohoSettings['has_client_credentials'])
+                        <a href="{{ route('settings.zoho.connect') }}" style="padding:8px 14px; background:var(--accent); color:white; font-size:12.5px; font-weight:500; border-radius:2px; text-decoration:none">
+                            {{ $zohoSettings['connected'] ? 'Reconnect Zoho OAuth' : 'Connect via Zoho OAuth' }}
+                        </a>
+                    @endif
+                    @if($zohoSettings['connected'])
+                        <form action="{{ route('settings.zoho.fetch-metadata') }}" method="POST" style="margin:0">
+                            @csrf
+                            <button type="submit" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); font-size:12.5px; font-weight:500; border:none; border-radius:2px; cursor:pointer">Fetch Zoho Accounts &amp; Taxes</button>
+                        </form>
+                        <form action="{{ route('settings.zoho.disconnect') }}" method="POST" onsubmit="return confirm('Disconnect Zoho Books? Existing synced IDs are preserved.');" style="margin:0">
+                            @csrf
+                            <button type="submit" style="padding:8px 14px; background:transparent; color:oklch(0.6 0.15 20); border:1px solid oklch(0.6 0.15 20 / 0.3); font-size:12.5px; font-weight:500; border-radius:2px; cursor:pointer">Disconnect</button>
+                        </form>
+                    @endif
+                </div>
+            </div>
+
+            <!-- API Credentials -->
+            <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
+                <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
+                    <h2 style="margin:0; font-size:15px; font-weight:600">Zoho API Credentials</h2>
+                </div>
+                <div style="padding:20px; display:flex; flex-direction:column; gap:16px">
+                    <div style="padding:10px 12px; background:var(--bg-app); border:1px solid var(--border-color); border-radius:2px; font-size:12px; color:var(--text-muted)">
+                        <strong>Authorized Redirect URI</strong> (paste into Zoho API Console → Server-based Application):
+                        <div style="font-family:'IBM Plex Mono',monospace; color:var(--text-main); margin-top:4px; word-break:break-all">{{ $zohoSettings['redirect_uri'] }}</div>
+                    </div>
+
+                    <form action="{{ route('settings.zoho.save') }}" method="POST" style="display:flex; flex-direction:column; gap:16px">
+                        @csrf
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div style="display:flex; flex-direction:column; gap:6px">
+                                <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Client ID *</label>
+                                <input type="text" name="client_id" value="{{ old('client_id', $zohoSettings['client_id']) }}" required placeholder="1000.XXXX..." style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:6px">
+                                <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Client Secret {{ $zohoSettings['has_client_secret'] ? '(saved — leave blank to keep)' : '*' }}</label>
+                                <input type="password" name="client_secret" placeholder="{{ $zohoSettings['has_client_secret'] ? '••••••••••••••••' : 'Enter Zoho Client Secret' }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div style="display:flex; flex-direction:column; gap:6px">
+                                <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Organization ID *</label>
+                                <input type="text" name="organization_id" value="{{ old('organization_id', $zohoSettings['organization_id']) }}" required placeholder="600XXXXXXXX" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:6px">
+                                <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Zoho Data Center *</label>
+                                <select name="dc" required style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; background:var(--bg-app); color:var(--text-main)">
+                                    <option value="in" {{ $zohoSettings['dc'] === 'in' ? 'selected' : '' }}>India (.in)</option>
+                                    <option value="com" {{ $zohoSettings['dc'] === 'com' ? 'selected' : '' }}>US / Global (.com)</option>
+                                    <option value="eu" {{ $zohoSettings['dc'] === 'eu' ? 'selected' : '' }}>Europe (.eu)</option>
+                                    <option value="com.au" {{ $zohoSettings['dc'] === 'com.au' ? 'selected' : '' }}>Australia (.com.au)</option>
+                                    <option value="jp" {{ $zohoSettings['dc'] === 'jp' ? 'selected' : '' }}>Japan (.jp)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer">
+                            <input type="checkbox" name="auto_sync" value="1" {{ $zohoSettings['auto_sync'] ? 'checked' : '' }}>
+                            <span>Automatically sync new invoices &amp; payments to Zoho Books on creation</span>
+                        </label>
+
+                        <div style="display:flex; justify-content:flex-end">
+                            <button type="submit" style="padding:8px 16px; background:var(--text-main); color:var(--bg-card); font-size:13px; font-weight:500; border:none; border-radius:2px; cursor:pointer">Save Zoho Credentials</button>
+                        </div>
+                    </form>
+
+                    @if($zohoSettings['has_client_credentials'])
+                        <div style="border-top:1px dashed var(--border-color); padding-top:16px">
+                            <form action="{{ route('settings.zoho.grant-token') }}" method="POST" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap">
+                                @csrf
+                                <div style="flex:1; min-width:240px; display:flex; flex-direction:column; gap:6px">
+                                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Or Connect via Self-Client Grant Code (<code style="font-size:11px">ZohoBooks.fullaccess.all</code>)</label>
+                                    <input type="text" name="grant_code" required placeholder="1000.xxxxxxxxxxxxxxxxxxxx" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                                </div>
+                                <button type="submit" style="padding:8px 16px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:13px; font-weight:500; border-radius:2px; cursor:pointer">Exchange Grant Code</button>
+                            </form>
+                        </div>
+                    @endif
+                </div>
+            </div>
+
+            <!-- Account & GST Mappings -->
+            <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
+                <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
+                    <h2 style="margin:0; font-size:15px; font-weight:600">Account &amp; GST Tax Mappings</h2>
+                </div>
+                <form action="{{ route('settings.zoho.mappings') }}" method="POST" style="padding:20px; display:flex; flex-direction:column; gap:20px">
+                    @csrf
+                    <div>
+                        <div style="font-size:13px; font-weight:600; margin-bottom:8px">Payment Accounts Mapping</div>
+                        <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px">Cash accounts default to <strong>Petty Cash (cash)</strong>; Bank accounts default to <strong>Dream Land Hill Residency (upi)</strong>.</div>
+                        <div style="overflow-x:auto">
+                            <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left">
+                                <thead>
+                                    <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                        <th style="padding:8px 12px; color:var(--text-muted); font-weight:500">AIMS Account</th>
+                                        <th style="padding:8px 12px; color:var(--text-muted); font-weight:500">Zoho Books Account</th>
+                                        <th style="padding:8px 12px; color:var(--text-muted); font-weight:500">Zoho Payment Mode</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($accounts->where('type', 'payment_method') as $account)
+                                        @php
+                                            $defaultMode = preg_match('/cash/i', $account->name) ? 'cash' : 'upi';
+                                            $selectedMode = $account->zoho_payment_mode ?: $defaultMode;
+                                        @endphp
+                                        <tr style="border-bottom:1px solid var(--border-color)">
+                                            <td style="padding:10px 12px; font-weight:500">{{ $account->name }}</td>
+                                            <td style="padding:10px 12px">
+                                                @if(count($zohoSettings['cached_accounts']) > 0)
+                                                    <select name="accounts[{{ $account->id }}][zoho_account_id]" style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-app); color:var(--text-main)">
+                                                        <option value="">-- Not Mapped --</option>
+                                                        @foreach($zohoSettings['cached_accounts'] as $za)
+                                                            <option value="{{ $za['account_id'] }}" {{ $account->zoho_account_id === $za['account_id'] ? 'selected' : '' }}>
+                                                                {{ $za['account_name'] }} ({{ strtoupper($za['account_type']) }})
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                @else
+                                                    <input type="text" name="accounts[{{ $account->id }}][zoho_account_id]" value="{{ $account->zoho_account_id }}" placeholder="Click Fetch Zoho Accounts above or enter ID" style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:12.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                                                @endif
+                                            </td>
+                                            <td style="padding:10px 12px">
+                                                <select name="accounts[{{ $account->id }}][zoho_payment_mode]" style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-app); color:var(--text-main)">
+                                                    @foreach(['cash' => 'Cash', 'upi' => 'UPI', 'banktransfer' => 'Bank Transfer', 'bankremittance' => 'Bank Remittance', 'creditcard' => 'Credit Card', 'check' => 'Cheque', 'others' => 'Others'] as $modeVal => $modeLabel)
+                                                        <option value="{{ $modeVal }}" {{ $selectedMode === $modeVal ? 'selected' : '' }}>{{ $modeLabel }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div style="font-size:13px; font-weight:600; margin-bottom:8px">GST Rates Mapping</div>
+                        <div style="overflow-x:auto">
+                            <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left">
+                                <thead>
+                                    <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                        <th style="padding:8px 12px; color:var(--text-muted); font-weight:500">AIMS GST Rate</th>
+                                        <th style="padding:8px 12px; color:var(--text-muted); font-weight:500">Zoho Books Tax / Tax Group</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($gstRates as $rate)
+                                        <tr style="border-bottom:1px solid var(--border-color)">
+                                            <td style="padding:10px 12px; font-weight:500">{{ $rate->name }} ({{ $rate->rate_percentage }}%)</td>
+                                            <td style="padding:10px 12px">
+                                                @if((float) $rate->rate_percentage <= 0)
+                                                    <span style="font-size:12px; color:var(--text-muted)">0% (No tax needed)</span>
+                                                    <input type="hidden" name="gst_rates[{{ $rate->id }}][zoho_tax_id]" value="">
+                                                @elseif(count($zohoSettings['cached_taxes']) > 0)
+                                                    <select name="gst_rates[{{ $rate->id }}][zoho_tax_id]" style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-app); color:var(--text-main)">
+                                                        <option value="">-- Not Mapped --</option>
+                                                        @foreach($zohoSettings['cached_taxes'] as $zt)
+                                                            <option value="{{ $zt['tax_id'] }}" {{ $rate->zoho_tax_id === $zt['tax_id'] ? 'selected' : '' }}>
+                                                                {{ $zt['tax_name'] }} ({{ $zt['tax_percentage'] }}%{{ $zt['tax_type'] ? ' — ' . $zt['tax_type'] : '' }})
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                @else
+                                                    <input type="text" name="gst_rates[{{ $rate->id }}][zoho_tax_id]" value="{{ $rate->zoho_tax_id }}" placeholder="Click Fetch Zoho Taxes above or enter ID" style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:12.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px">
+                        <div style="font-size:11.5px; color:var(--text-muted)">
+                            Walk-in Guest Zoho Contact ID: <code style="font-family:'IBM Plex Mono',monospace">{{ $zohoSettings['walkin_contact_id'] ?: 'Auto-created on first guest invoice' }}</code>
+                        </div>
+                        <button type="submit" style="padding:8px 16px; background:var(--text-main); color:var(--bg-card); font-size:13px; font-weight:500; border:none; border-radius:2px; cursor:pointer">Save Mappings</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        @endif
 
         @if(auth()->user()?->isAdmin())
         <!-- Users & Access Levels Management -->

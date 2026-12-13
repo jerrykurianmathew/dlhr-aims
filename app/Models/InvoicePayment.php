@@ -12,6 +12,7 @@ class InvoicePayment extends Model
         'payment_date',
         'payment_method_id',
         'notes',
+        'zoho_payment_id',
     ];
 
     public function invoice()
