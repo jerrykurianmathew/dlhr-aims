@@ -97,6 +97,16 @@
             @endif
             <span style="position:relative; font-size:13px; font-weight:500">{{ auth()->user()?->isAdmin() ? 'Masters & Profile' : 'My Profile' }}</span>
         </a>
+
+        @if(auth()->user()?->isAdmin())
+        <a href="{{ route('event-logs.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('event-logs.*'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Event Log</span>
+        </a>
+        @endif
     </nav>
 
     <div style="padding:14px 20px; border-top:1px solid var(--border-color); display:flex; flex-direction:column; gap:8px">

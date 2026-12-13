@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\GstRate;
 use App\Models\Account;
+use App\Models\EventLog;
 use App\Models\ExpenseCategory;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\ZohoBooksService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Throwable;
 
 class SettingController extends Controller
 {
@@ -46,10 +48,20 @@ class SettingController extends Controller
             'walkin_contact_id' => Setting::get('zoho_walkin_contact_id', ''),
             'redirect_uri' => route('settings.zoho.callback'),
             'cached_accounts' => $zohoBooksService->getCachedAccounts(),
+            'cached_expense_accounts' => $zohoBooksService->getCachedExpenseAccounts(),
             'cached_taxes' => $zohoBooksService->getCachedTaxes(),
         ];
 
-        return view('settings.index', compact('gstRates', 'accounts', 'expenseCategories', 'propertySettings', 'users', 'zohoSettings'));
+        try {
+            $recentZohoEvents = EventLog::where('source', 'zoho')
+                ->latest('id')
+                ->limit(10)
+                ->get();
+        } catch (Throwable) {
+            $recentZohoEvents = collect();
+        }
+
+        return view('settings.index', compact('gstRates', 'accounts', 'expenseCategories', 'propertySettings', 'users', 'zohoSettings', 'recentZohoEvents'));
     }
 
     public function updatePropertySettings(Request $request)

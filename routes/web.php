@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EventLogController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoicePaymentController;
 use App\Http\Controllers\ClientController;
@@ -52,6 +53,7 @@ Route::middleware('auth')->group(function () {
         // Expenses write
         Route::post('expenses/bulk-delete', [ExpenseController::class, 'bulkDelete'])->name('expenses.bulk-delete');
         Route::post('expenses/bulk-category', [ExpenseController::class, 'bulkUpdateCategory'])->name('expenses.bulk-category');
+        Route::post('expenses/{expense}/sync-zoho', [ExpenseController::class, 'syncZoho'])->name('expenses.sync-zoho');
         Route::resource('expenses', ExpenseController::class)->except(['index', 'show']);
 
         // Advances write
@@ -104,6 +106,10 @@ Route::middleware('auth')->group(function () {
         Route::post('settings/zoho/fetch-metadata', [ZohoSettingsController::class, 'fetchMetadata'])->name('settings.zoho.fetch-metadata');
         Route::post('settings/zoho/mappings', [ZohoSettingsController::class, 'saveMappings'])->name('settings.zoho.mappings');
         Route::post('settings/zoho/disconnect', [ZohoSettingsController::class, 'disconnect'])->name('settings.zoho.disconnect');
+
+        // Event Logs
+        Route::get('event-logs', [EventLogController::class, 'index'])->name('event-logs.index');
+        Route::delete('event-logs', [EventLogController::class, 'clear'])->name('event-logs.clear');
     });
 });
 

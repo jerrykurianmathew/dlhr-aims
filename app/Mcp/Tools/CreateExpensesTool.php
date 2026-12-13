@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Models\EventLog;
 use App\Services\ExpenseService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -87,7 +88,10 @@ class CreateExpensesTool extends AimsTool
                         $item['payment_method'] ?? null,
                     );
                 } catch (AuthorizationException|InvalidArgumentException $e) {
-                    return Response::error("Expense #{$position}: " . $e->getMessage());
+                    $errorMsg = "Expense #{$position}: " . $e->getMessage();
+                    EventLog::record('mcp', 'error', 'mcp.create_expenses', $errorMsg, null, null, null, null, $user->id);
+
+                    return Response::error($errorMsg);
                 }
 
                 $resolved[] = $item;
@@ -95,6 +99,8 @@ class CreateExpensesTool extends AimsTool
 
             $expenses = $expenseService->createExpensesBatch($resolved, $user);
         } catch (AuthorizationException|InvalidArgumentException $e) {
+            EventLog::record('mcp', 'error', 'mcp.create_expenses', $e->getMessage(), null, null, null, null, $user->id);
+
             return Response::error($e->getMessage());
         }
 
@@ -114,10 +120,30 @@ class CreateExpensesTool extends AimsTool
                 'payment_method' => $expense->paymentMethod?->name,
                 'utr_number' => $expense->utr_number,
                 'notes' => $expense->notes,
+                'zoho_synced' => !empty($expense->zoho_expense_id) && empty($expense->zoho_sync_error),
+                'zoho_expense_id' => $expense->zoho_expense_id,
+                'zoho_sync_type' => $expense->zoho_sync_type,
+                'zoho_sync_error' => $expense->zoho_sync_error,
             ];
         }, $expenses);
 
         $count = count($serialized);
+
+        EventLog::record(
+            'mcp',
+            'success',
+            'mcp.create_expenses',
+            "Recorded {$count} " . ($count === 1 ? 'expense' : 'expenses') . ' (Total: ₹' . number_format($totalAmount, 2) . ') via MCP.',
+            null,
+            null,
+            null,
+            [
+                'count' => $count,
+                'total_amount' => round($totalAmount, 2),
+                'expense_ids' => array_column($serialized, 'id'),
+            ],
+            $user->id
+        );
 
         return $this->jsonResponse([
             'message' => "{$count} " . ($count === 1 ? 'expense' : 'expenses') . ' recorded successfully (Total: ₹' . number_format($totalAmount, 2) . ').',

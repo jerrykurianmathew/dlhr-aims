@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Models\EventLog;
 use App\Services\ExpenseService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -71,8 +72,28 @@ class CreateExpenseTool extends AimsTool
 
             $expense = $expenseService->createExpense($validated, $user);
         } catch (AuthorizationException|InvalidArgumentException $e) {
+            EventLog::record('mcp', 'error', 'mcp.create_expense', $e->getMessage(), 'expense', null, null, null, $user->id);
+
             return Response::error($e->getMessage());
         }
+
+        EventLog::record(
+            'mcp',
+            'success',
+            'mcp.create_expense',
+            "Recorded Expense #{$expense->id} (₹" . number_format((float) $expense->amount, 2) . " under {$expense->category?->name}) via MCP.",
+            'expense',
+            $expense->id,
+            "Expense #{$expense->id} ({$expense->category?->name})",
+            [
+                'amount' => round((float) $expense->amount, 2),
+                'date' => $expense->date,
+                'utr_number' => $expense->utr_number,
+                'zoho_synced' => !empty($expense->zoho_expense_id) && empty($expense->zoho_sync_error),
+                'zoho_expense_id' => $expense->zoho_expense_id,
+            ],
+            $user->id
+        );
 
         return $this->jsonResponse([
             'message' => "Expense #{$expense->id} of ₹" . number_format((float) $expense->amount, 2) . " recorded under {$expense->category?->name}.",
@@ -87,6 +108,10 @@ class CreateExpenseTool extends AimsTool
                 'payment_method' => $expense->paymentMethod?->name,
                 'utr_number' => $expense->utr_number,
                 'notes' => $expense->notes,
+                'zoho_synced' => !empty($expense->zoho_expense_id) && empty($expense->zoho_sync_error),
+                'zoho_expense_id' => $expense->zoho_expense_id,
+                'zoho_sync_type' => $expense->zoho_sync_type,
+                'zoho_sync_error' => $expense->zoho_sync_error,
             ],
         ]);
     }

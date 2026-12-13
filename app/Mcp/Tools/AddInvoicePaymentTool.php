@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Models\EventLog;
 use App\Models\Invoice;
 use App\Services\InvoiceService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -69,11 +70,25 @@ class AddInvoicePaymentTool extends AimsTool
                 $validated['payment_method'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
+            EventLog::record('mcp', 'error', 'mcp.add_invoice_payment', $e->getMessage(), 'invoice', $invoice->id, $invoice->invoice_number, null, $user->id);
+
             return Response::error($e->getMessage());
         }
 
         $payment = $invoiceService->addPayment($invoice, $validated);
         $invoice->refresh();
+
+        EventLog::record(
+            'mcp',
+            'success',
+            'mcp.add_invoice_payment',
+            'Recorded payment of ₹' . number_format((float) $payment->amount, 2) . " against {$invoice->invoice_number} via MCP.",
+            'invoice',
+            $invoice->id,
+            $invoice->invoice_number,
+            ['payment_id' => $payment->id, 'amount' => round((float) $payment->amount, 2)],
+            $user->id
+        );
 
         return $this->jsonResponse([
             'message' => "Payment of ₹" . number_format((float) $payment->amount, 2) . " recorded against {$invoice->invoice_number}.",

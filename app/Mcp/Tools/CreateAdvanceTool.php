@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Models\EventLog;
 use App\Services\AdvanceService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use InvalidArgumentException;
@@ -76,10 +77,24 @@ class CreateAdvanceTool extends AimsTool
                 $validated['payment_method'] ?? null,
             );
         } catch (InvalidArgumentException $e) {
+            EventLog::record('mcp', 'error', 'mcp.create_advance', $e->getMessage(), 'advance', null, null, null, $user->id);
+
             return Response::error($e->getMessage());
         }
 
         $advance = $advanceService->createAdvance($validated);
+
+        EventLog::record(
+            'mcp',
+            'success',
+            'mcp.create_advance',
+            "Recorded Advance #{$advance->id} of ₹" . number_format((float) $advance->amount, 2) . " for {$advance->customer_name} via MCP.",
+            'advance',
+            $advance->id,
+            "Advance #{$advance->id} ({$advance->customer_name})",
+            ['amount' => round((float) $advance->amount, 2)],
+            $user->id
+        );
 
         return $this->jsonResponse([
             'message' => "Advance #{$advance->id} of ₹" . number_format((float) $advance->amount, 2) . " recorded for {$advance->customer_name}.",

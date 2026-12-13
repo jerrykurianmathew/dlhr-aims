@@ -54,6 +54,7 @@
                         <x-sortable-header column="payment_method" title="Payment Method" />
                         <x-sortable-header column="notes" title="Notes" />
                         <x-sortable-header column="amount" title="Amount" align="right" defaultDirection="desc" />
+                        <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Zoho</th>
                         <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em; text-align:right">Action</th>
                     </tr>
                 </thead>
@@ -81,6 +82,28 @@
                         <td style="padding:12px 16px; text-align:right; font-weight:500; font-variant-numeric:tabular-nums">
                             ₹{{ number_format($expense->amount, 2) }}
                         </td>
+                        <td style="padding:12px 16px; white-space:nowrap">
+                            @if(!empty($expense->zoho_expense_id))
+                                <span title="Zoho ID: {{ $expense->zoho_expense_id }} ({{ $expense->zoho_sync_type ?? 'expense' }})" style="display:inline-block; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.92 0.06 155); color:oklch(0.38 0.12 155)">Synced</span>
+                            @elseif(!empty($expense->zoho_sync_error))
+                                <div style="display:flex; align-items:center; gap:6px">
+                                    <span title="{{ $expense->zoho_sync_error }}" style="display:inline-block; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20)">Failed</span>
+                                    @if(($zohoConfigured ?? false) && auth()->user()?->canWriteOperations())
+                                        <form action="{{ route('expenses.sync-zoho', $expense) }}" method="POST" style="margin:0">
+                                            @csrf
+                                            <button type="submit" style="padding:2px 8px; font-size:11px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); border-radius:2px; cursor:pointer">Retry</button>
+                                        </form>
+                                    @endif
+                                </div>
+                            @elseif(($zohoConfigured ?? false) && auth()->user()?->canWriteOperations())
+                                <form action="{{ route('expenses.sync-zoho', $expense) }}" method="POST" style="margin:0">
+                                    @csrf
+                                    <button type="submit" style="padding:2px 8px; font-size:11px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); border-radius:2px; cursor:pointer">Sync</button>
+                                </form>
+                            @else
+                                <span style="font-size:12px; color:var(--text-muted)">-</span>
+                            @endif
+                        </td>
                         <td style="padding:12px 16px; text-align:right">
                             <div style="display:flex; gap:8px; justify-content:flex-end; align-items:center">
                                 @if($expense->receipt_image)
@@ -100,7 +123,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" style="padding:32px 16px; text-align:center; color:var(--text-muted)">
+                        <td colspan="8" style="padding:32px 16px; text-align:center; color:var(--text-muted)">
                             No expenses recorded yet. <a href="{{ route('expenses.create') }}" style="color:var(--accent); text-decoration:none">Create one</a>
                         </td>
                     </tr>

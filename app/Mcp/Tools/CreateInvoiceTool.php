@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Models\EventLog;
 use App\Services\InvoiceService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -128,8 +129,22 @@ class CreateInvoiceTool extends AimsTool
 
             $invoice = $invoiceService->createInvoice($validated);
         } catch (InvalidArgumentException|ModelNotFoundException $e) {
+            EventLog::record('mcp', 'error', 'mcp.create_invoice', $e->getMessage(), 'invoice', null, null, null, $user->id);
+
             return Response::error($e->getMessage());
         }
+
+        EventLog::record(
+            'mcp',
+            'success',
+            'mcp.create_invoice',
+            "Created invoice {$invoice->invoice_number} (₹" . number_format((float) $invoice->total_amount, 2) . ') via MCP.',
+            'invoice',
+            $invoice->id,
+            $invoice->invoice_number,
+            ['total_amount' => round((float) $invoice->total_amount, 2)],
+            $user->id
+        );
 
         return $this->jsonResponse([
             'message' => "Invoice {$invoice->invoice_number} created successfully.",

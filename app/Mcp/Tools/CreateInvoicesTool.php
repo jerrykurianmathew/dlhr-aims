@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Models\EventLog;
 use App\Services\InvoiceService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -150,7 +151,10 @@ class CreateInvoicesTool extends AimsTool
                         $inv['split_payment_method'] ?? null,
                     );
                 } catch (InvalidArgumentException|ModelNotFoundException $e) {
-                    return Response::error("Invoice #{$position}: " . $e->getMessage());
+                    $errorMsg = "Invoice #{$position}: " . $e->getMessage();
+                    EventLog::record('mcp', 'error', 'mcp.create_invoices', $errorMsg, null, null, null, null, $user->id);
+
+                    return Response::error($errorMsg);
                 }
 
                 $resolvedInvoices[] = $inv;
@@ -158,6 +162,8 @@ class CreateInvoicesTool extends AimsTool
 
             $createdInvoices = $invoiceService->createInvoicesBatch($resolvedInvoices);
         } catch (InvalidArgumentException|ModelNotFoundException $e) {
+            EventLog::record('mcp', 'error', 'mcp.create_invoices', $e->getMessage(), null, null, null, null, $user->id);
+
             return Response::error($e->getMessage());
         }
 
@@ -169,6 +175,22 @@ class CreateInvoicesTool extends AimsTool
         }, $createdInvoices);
 
         $count = count($serialized);
+
+        EventLog::record(
+            'mcp',
+            'success',
+            'mcp.create_invoices',
+            "Created {$count} " . ($count === 1 ? 'invoice' : 'invoices') . ' (Total: ₹' . number_format($totalAmount, 2) . ') via MCP.',
+            null,
+            null,
+            null,
+            [
+                'count' => $count,
+                'total_amount' => round($totalAmount, 2),
+                'invoice_numbers' => array_column($serialized, 'invoice_number'),
+            ],
+            $user->id
+        );
 
         return $this->jsonResponse([
             'message' => "{$count} " . ($count === 1 ? 'invoice' : 'invoices') . ' created successfully (Total: ₹' . number_format($totalAmount, 2) . ').',

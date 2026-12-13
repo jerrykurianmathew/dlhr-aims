@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Models\EventLog;
 use App\Services\ClientService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -48,6 +49,18 @@ class CreateClientTool extends AimsTool
         ]);
 
         $client = $clientService->createClient($validated);
+
+        EventLog::record(
+            'mcp',
+            'success',
+            'mcp.create_client',
+            "Created client {$client->name} (ID {$client->id}) via MCP.",
+            'client',
+            $client->id,
+            $client->name,
+            null,
+            $user->id
+        );
 
         return $this->jsonResponse([
             'message' => "Client {$client->name} (ID {$client->id}) created successfully.",

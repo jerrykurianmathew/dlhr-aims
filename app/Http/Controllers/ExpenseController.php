@@ -6,12 +6,15 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Account;
 use App\Services\ExpenseService;
+use App\Services\ZohoBooksService;
 use Illuminate\Http\Request;
+use Throwable;
 
 class ExpenseController extends Controller
 {
     public function __construct(
         protected ExpenseService $expenseService,
+        protected ZohoBooksService $zohoBooksService,
     ) {}
     public function index(Request $request)
     {
@@ -69,7 +72,8 @@ class ExpenseController extends Controller
         $categories = $canViewDrawings
             ? ExpenseCategory::all()
             : ExpenseCategory::where('is_operational', true)->get();
-        return view('expenses.index', compact('expenses', 'categories'));
+        $zohoConfigured = $this->zohoBooksService->isConfigured();
+        return view('expenses.index', compact('expenses', 'categories', 'zohoConfigured'));
     }
 
     public function create()
@@ -181,5 +185,26 @@ class ExpenseController extends Controller
             ->update(['expense_category_id' => $validated['expense_category_id']]);
 
         return redirect()->back()->with('success', 'Category updated for selected expenses.');
+    }
+
+    public function syncZoho(Expense $expense)
+    {
+        $isAdmin = auth()->user()?->isAdmin() ?? false;
+        $expense->loadMissing('category');
+        if (!$isAdmin && $expense->category && !$expense->category->is_operational) {
+            abort(403, 'Unauthorized to sync non-operational expenses.');
+        }
+
+        if (!$this->zohoBooksService->isConfigured()) {
+            return back()->withErrors(['zoho' => 'Zoho Books is not connected yet. Configure it in Settings -> Zoho Books.']);
+        }
+
+        try {
+            $this->zohoBooksService->syncExpense($expense);
+
+            return back()->with('success', 'Expense synced to Zoho Books.');
+        } catch (Throwable $e) {
+            return back()->withErrors(['zoho' => 'Zoho Books sync failed: ' . $e->getMessage()]);
+        }
     }
 }

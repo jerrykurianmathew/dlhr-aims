@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\Client;
+use App\Models\EventLog;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\GstRate;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
@@ -136,6 +139,7 @@ class ZohoBooksService
     {
         Setting::set('zoho_refresh_token', '');
         Cache::forget(self::TOKEN_CACHE_KEY);
+        EventLog::record('zoho', 'info', 'zoho.oauth.disconnected', 'Disconnected from Zoho Books.');
     }
 
     public function accountsBaseUrl(): string
@@ -266,6 +270,26 @@ class ZohoBooksService
                 'cb_loc' => $callbackLocation ?: '(none)',
             ]);
 
+            EventLog::record(
+                'zoho',
+                'error',
+                'zoho.oauth.failed',
+                "Zoho OAuth token exchange failed: {$error}",
+                null,
+                null,
+                null,
+                [
+                    'endpoint' => $tokenEndpoint,
+                    'redirect_uri' => $redirectUri ?: '(none)',
+                    'client_id' => $this->maskValue($creds['client_id']),
+                    'client_id_len' => strlen($creds['client_id']),
+                    'secret_preview' => $this->maskValue($creds['client_secret']),
+                    'secret_len' => strlen($creds['client_secret']),
+                    'cb_server' => $callbackAccountsServer ?: '(none)',
+                    'cb_loc' => $callbackLocation ?: '(none)',
+                ]
+            );
+
             throw new RuntimeException("Zoho OAuth token exchange failed: {$error} [{$diag}]");
         }
 
@@ -280,6 +304,17 @@ class ZohoBooksService
         if (!empty($json['access_token'])) {
             Cache::put(self::TOKEN_CACHE_KEY, (string) $json['access_token'], now()->addMinutes(50));
         }
+
+        EventLog::record(
+            'zoho',
+            'success',
+            'zoho.oauth.connected',
+            "Connected to Zoho Books OAuth (DC: .{$resolvedDc}).",
+            null,
+            null,
+            null,
+            ['dc' => $resolvedDc, 'organization_id' => $creds['organization_id']]
+        );
     }
 
     public function getAccessToken(): string
@@ -359,38 +394,63 @@ class ZohoBooksService
 
     public function getCachedAccounts(): array
     {
-        $raw = Setting::get('zoho_cached_accounts');
-        $decoded = $raw ? json_decode($raw, true) : null;
+        return $this->getCachedJsonArray('zoho_cached_accounts');
+    }
 
-        return is_array($decoded) ? $decoded : [];
+    public function getCachedExpenseAccounts(): array
+    {
+        return $this->getCachedJsonArray('zoho_cached_expense_accounts');
     }
 
     public function getCachedTaxes(): array
     {
-        $raw = Setting::get('zoho_cached_taxes');
+        return $this->getCachedJsonArray('zoho_cached_taxes');
+    }
+
+    private function getCachedJsonArray(string $key): array
+    {
+        $raw = Setting::get($key);
         $decoded = $raw ? json_decode($raw, true) : null;
 
         return is_array($decoded) ? $decoded : [];
     }
 
     /**
-     * Fetch active Cash/Bank accounts and GST taxes/tax groups from Zoho Books and auto-map unmapped AIMS masters.
+     * Fetch active Cash/Bank, Expense/Equity accounts, and GST taxes/tax groups from Zoho Books and auto-map unmapped AIMS masters.
      */
     public function fetchAndAutoMapMetadata(): array
     {
         $accounts = [];
+        $expenseAccounts = [];
+        $expenseAccountTypes = [
+            'expense',
+            'other_expense',
+            'cost_of_goods_sold',
+            'equity',
+            'other_current_liability',
+            'fixed_asset',
+            'other_current_asset',
+        ];
         $page = 1;
         do {
             $resp = $this->request('GET', 'chartofaccounts', ['page' => $page, 'per_page' => 200]);
             foreach ($resp['chartofaccounts'] ?? [] as $acct) {
                 $type = strtolower((string) ($acct['account_type'] ?? ''));
                 $isActive = (bool) ($acct['is_active'] ?? true);
-                if ($isActive && in_array($type, ['cash', 'bank'], true)) {
-                    $accounts[] = [
-                        'account_id' => (string) $acct['account_id'],
-                        'account_name' => (string) $acct['account_name'],
-                        'account_type' => $type,
-                    ];
+                if (!$isActive) {
+                    continue;
+                }
+
+                $entry = [
+                    'account_id' => (string) $acct['account_id'],
+                    'account_name' => (string) $acct['account_name'],
+                    'account_type' => $type,
+                ];
+
+                if (in_array($type, ['cash', 'bank'], true)) {
+                    $accounts[] = $entry;
+                } elseif (in_array($type, $expenseAccountTypes, true)) {
+                    $expenseAccounts[] = $entry;
                 }
             }
             $hasMore = (bool) ($resp['page_context']['has_more_page'] ?? false);
@@ -415,15 +475,97 @@ class ZohoBooksService
         }
 
         Setting::set('zoho_cached_accounts', json_encode($accounts));
+        Setting::set('zoho_cached_expense_accounts', json_encode($expenseAccounts));
         Setting::set('zoho_cached_taxes', json_encode($taxes));
 
         $this->autoMapAccounts($accounts);
+        $this->autoMapExpenseCategories($expenseAccounts);
         $this->autoMapGstRates($taxes);
+
+        EventLog::record(
+            'zoho',
+            'success',
+            'zoho.metadata.fetched',
+            sprintf(
+                'Fetched %d cash/bank accounts, %d expense/equity accounts, and %d tax rules from Zoho Books.',
+                count($accounts),
+                count($expenseAccounts),
+                count($taxes)
+            ),
+            null,
+            null,
+            null,
+            [
+                'accounts_count' => count($accounts),
+                'expense_accounts_count' => count($expenseAccounts),
+                'taxes_count' => count($taxes),
+            ]
+        );
 
         return [
             'accounts' => $accounts,
+            'expense_accounts' => $expenseAccounts,
             'taxes' => $taxes,
         ];
+    }
+
+    public function autoMapExpenseCategories(array $zohoExpenseAccounts): void
+    {
+        if ($zohoExpenseAccounts === []) {
+            return;
+        }
+
+        $equityAccounts = array_values(array_filter(
+            $zohoExpenseAccounts,
+            fn (array $acct): bool => ($acct['account_type'] ?? '') === 'equity'
+        ));
+        $operationalAccounts = array_values(array_filter(
+            $zohoExpenseAccounts,
+            fn (array $acct): bool => in_array($acct['account_type'] ?? '', ['expense', 'other_expense', 'cost_of_goods_sold'], true)
+        ));
+
+        foreach (ExpenseCategory::all() as $category) {
+            if (!empty($category->zoho_account_id)) {
+                continue;
+            }
+
+            $matched = null;
+            if (!$category->is_operational) {
+                foreach (["Owner's Drawings", 'Owner Drawings', 'Drawings', 'Draw'] as $needle) {
+                    $matched = $this->findZohoAccountByName($equityAccounts, $needle);
+                    if ($matched) {
+                        break;
+                    }
+                }
+            } else {
+                $matched = $this->findZohoAccountByName($operationalAccounts, (string) $category->name);
+                if (!$matched) {
+                    $name = mb_strtolower((string) $category->name);
+                    $aliases = [];
+                    if (preg_match('/electric|power|\beb\b/', $name) === 1) {
+                        $aliases = ['Utilities', 'Electricity'];
+                    } elseif (preg_match('/maint|repair/', $name) === 1) {
+                        $aliases = ['Repairs and Maintenance', 'Repairs & Maintenance', 'Maintenance', 'Repairs'];
+                    } elseif (preg_match('/housekeep|clean/', $name) === 1) {
+                        $aliases = ['Janitorial', 'Cleaning', 'Housekeeping'];
+                    } elseif (preg_match('/salary|wage|staff/', $name) === 1) {
+                        $aliases = ['Salaries', 'Payroll'];
+                    } elseif (preg_match('/internet|wifi|phone/', $name) === 1) {
+                        $aliases = ['Telephone', 'IT and Internet'];
+                    }
+                    foreach ($aliases as $alias) {
+                        $matched = $this->findZohoAccountByName($operationalAccounts, $alias);
+                        if ($matched) {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if ($matched) {
+                $category->update(['zoho_account_id' => $matched['account_id']]);
+            }
+        }
     }
 
     public function autoMapAccounts(array $zohoAccounts): void
@@ -599,12 +741,164 @@ class ZohoBooksService
     }
 
     /**
+     * Non-blocking auto-sync wrapper used during expense creation.
+     */
+    public function tryAutoSyncExpense(Expense $expense): void
+    {
+        if (!$this->isAutoSyncEnabled()) {
+            return;
+        }
+
+        try {
+            $this->syncExpense($expense);
+        } catch (Throwable $e) {
+            Log::warning('Zoho Books auto-sync failed for expense #' . $expense->id . ': ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Idempotently sync an operational expense (POST /expenses) or Owner Drawing (POST /banktransactions).
+     */
+    public function syncExpense(Expense $expense): Expense
+    {
+        if (!empty($expense->zoho_expense_id)) {
+            return $expense->fresh(['category', 'paymentMethod']);
+        }
+
+        $expense->load(['category', 'paymentMethod']);
+
+        try {
+            if (!$expense->payment_method_id) {
+                throw new RuntimeException('An expense must select a Payment Method account before syncing to Zoho Books.');
+            }
+
+            [$paidThroughAccountId] = $this->resolvePaymentAccountAndMode((int) $expense->payment_method_id);
+
+            $category = $expense->category;
+            if (!$category) {
+                throw new RuntimeException("Expense category #{$expense->expense_category_id} not found.");
+            }
+
+            if (empty($category->zoho_account_id)) {
+                $this->attemptLazyMetadataMap('expense');
+                $category->refresh();
+            }
+
+            if (empty($category->zoho_account_id)) {
+                throw new RuntimeException("Expense category '{$category->name}' is not mapped to a Zoho Books account. Map it in Settings -> Zoho Books.");
+            }
+
+            $mappedAccount = collect($this->getCachedExpenseAccounts())
+                ->firstWhere('account_id', (string) $category->zoho_account_id);
+            $mappedType = strtolower((string) ($mappedAccount['account_type'] ?? ''));
+            $isOwnerDrawing = !$category->is_operational || $mappedType === 'equity';
+
+            $reference = Str::limit(trim((string) ($expense->utr_number ?: (($isOwnerDrawing ? 'DRAW-' : 'EXP-') . $expense->id))), 100, '');
+            $description = Str::limit(trim((string) ($expense->notes ?: $category->name)), 500, '');
+
+            if ($isOwnerDrawing) {
+                $payload = [
+                    'transaction_type' => 'owner_drawings',
+                    'from_account_id' => $paidThroughAccountId,
+                    'to_account_id' => (string) $category->zoho_account_id,
+                    'amount' => round((float) $expense->amount, 2),
+                    'date' => $expense->date,
+                    'reference_number' => $reference,
+                    'description' => $description,
+                ];
+                $created = $this->request('POST', 'banktransactions', [], $payload);
+                $zohoId = (string) ($created['banktransaction']['transaction_id'] ?? $created['transaction']['transaction_id'] ?? '');
+                if ($zohoId === '') {
+                    throw new RuntimeException('Zoho Books did not return a banktransaction transaction_id.');
+                }
+                $syncType = 'owner_drawings';
+            } else {
+                $payload = [
+                    'account_id' => (string) $category->zoho_account_id,
+                    'paid_through_account_id' => $paidThroughAccountId,
+                    'amount' => round((float) $expense->amount, 2),
+                    'date' => $expense->date,
+                    'reference_number' => $reference,
+                    'description' => $description,
+                    'is_billable' => false,
+                ];
+                $created = $this->request('POST', 'expenses', [], $payload);
+                $zohoId = (string) ($created['expense']['expense_id'] ?? '');
+                if ($zohoId === '') {
+                    throw new RuntimeException('Zoho Books did not return an expense_id.');
+                }
+                $syncType = 'expense';
+            }
+
+            $expense->update([
+                'zoho_expense_id' => $zohoId,
+                'zoho_sync_type' => $syncType,
+                'zoho_synced_at' => now(),
+                'zoho_sync_error' => null,
+            ]);
+
+            EventLog::record(
+                'zoho',
+                'success',
+                $isOwnerDrawing ? 'zoho.drawing.synced' : 'zoho.expense.synced',
+                sprintf(
+                    'Synced %s Expense #%d (%s, ₹%s) to Zoho Books (%s).',
+                    $isOwnerDrawing ? 'Owner Drawing' : 'operational',
+                    $expense->id,
+                    $category->name,
+                    number_format((float) $expense->amount, 2),
+                    $zohoId
+                ),
+                'expense',
+                $expense->id,
+                "Expense #{$expense->id} ({$category->name})",
+                [
+                    'zoho_expense_id' => $zohoId,
+                    'zoho_sync_type' => $syncType,
+                    'amount' => round((float) $expense->amount, 2),
+                    'date' => $expense->date,
+                    'utr_number' => $expense->utr_number,
+                    'paid_through_account_id' => $paidThroughAccountId,
+                    'to_or_expense_account_id' => (string) $category->zoho_account_id,
+                ]
+            );
+
+            return $expense->fresh(['category', 'paymentMethod']);
+        } catch (Throwable $e) {
+            $expense->update([
+                'zoho_sync_error' => Str::limit($e->getMessage(), 1000),
+            ]);
+
+            $isDrawing = $expense->category && !$expense->category->is_operational;
+            EventLog::record(
+                'zoho',
+                'error',
+                $isDrawing ? 'zoho.drawing.failed' : 'zoho.expense.failed',
+                $e->getMessage(),
+                'expense',
+                $expense->id,
+                "Expense #{$expense->id} (" . ($expense->category?->name ?? 'Unknown') . ')',
+                [
+                    'amount' => round((float) $expense->amount, 2),
+                    'date' => $expense->date,
+                    'utr_number' => $expense->utr_number,
+                    'payment_method_id' => $expense->payment_method_id,
+                ]
+            );
+
+            throw $e;
+        }
+    }
+
+    /**
      * Idempotently sync an AIMS invoice and all unsynced initial, split, and subsequent payments to Zoho Books.
      */
     public function syncInvoice(Invoice $invoice): Invoice
     {
         $invoice->loadMissing(['client', 'items.room', 'items.gstRate']);
         $invoice->load('payments.account');
+        $didSyncWork = false;
+        $paymentsSynced = 0;
 
         try {
             $customerId = $this->resolveCustomerId($invoice);
@@ -692,6 +986,7 @@ class ZohoBooksService
 
                 // Mark invoice as Sent so Zoho opens it for payments / receivables.
                 $this->request('POST', "invoices/{$zohoInvoiceId}/status/sent");
+                $didSyncWork = true;
             }
 
             $zohoInvoiceId = (string) $invoice->zoho_invoice_id;
@@ -708,6 +1003,8 @@ class ZohoBooksService
                     $invoice->invoice_number,
                 );
                 $invoice->update(['zoho_payment_id' => $paymentId]);
+                $didSyncWork = true;
+                $paymentsSynced++;
             }
 
             // Step C: Sync split payment once
@@ -721,6 +1018,8 @@ class ZohoBooksService
                     $invoice->invoice_number . '-SPLIT',
                 );
                 $invoice->update(['zoho_split_payment_id' => $splitPaymentId]);
+                $didSyncWork = true;
+                $paymentsSynced++;
             }
 
             // Step D: Sync any unsynced subsequent InvoicePayment entries
@@ -735,6 +1034,8 @@ class ZohoBooksService
                         $subPayment->notes ?: ($invoice->invoice_number . '-PAY-' . $subPayment->id),
                     );
                     $subPayment->update(['zoho_payment_id' => $subZohoPaymentId]);
+                    $didSyncWork = true;
+                    $paymentsSynced++;
                 }
             }
 
@@ -743,11 +1044,39 @@ class ZohoBooksService
                 'zoho_sync_error' => null,
             ]);
 
+            if ($didSyncWork) {
+                EventLog::record(
+                    'zoho',
+                    'success',
+                    'zoho.invoice.synced',
+                    "Synced invoice {$invoice->invoice_number} to Zoho Books ({$zohoInvoiceId})" . ($paymentsSynced > 0 ? " with {$paymentsSynced} payment(s)." : '.'),
+                    'invoice',
+                    $invoice->id,
+                    $invoice->invoice_number,
+                    [
+                        'zoho_invoice_id' => $zohoInvoiceId,
+                        'payments_synced' => $paymentsSynced,
+                        'total_amount' => round((float) $invoice->total_amount, 2),
+                    ]
+                );
+            }
+
             return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account']);
         } catch (Throwable $e) {
             $invoice->update([
                 'zoho_sync_error' => Str::limit($e->getMessage(), 1000),
             ]);
+
+            EventLog::record(
+                'zoho',
+                'error',
+                'zoho.invoice.failed',
+                $e->getMessage(),
+                'invoice',
+                $invoice->id,
+                $invoice->invoice_number,
+                ['zoho_invoice_id' => $invoice->zoho_invoice_id]
+            );
 
             throw $e;
         }
@@ -817,13 +1146,21 @@ class ZohoBooksService
         return [(string) $account->zoho_account_id, $mode];
     }
 
-    protected function attemptLazyMetadataMap(): void
+    protected function attemptLazyMetadataMap(?string $focus = null): void
     {
         $cachedAccounts = $this->getCachedAccounts();
+        $cachedExpenseAccounts = $this->getCachedExpenseAccounts();
         $cachedTaxes = $this->getCachedTaxes();
 
-        if ($cachedAccounts !== [] || $cachedTaxes !== []) {
+        if ($focus === 'expense' && $cachedExpenseAccounts === []) {
+            $this->fetchAndAutoMapMetadata();
+
+            return;
+        }
+
+        if ($cachedAccounts !== [] || $cachedTaxes !== [] || $cachedExpenseAccounts !== []) {
             $this->autoMapAccounts($cachedAccounts);
+            $this->autoMapExpenseCategories($cachedExpenseAccounts);
             $this->autoMapGstRates($cachedTaxes);
 
             return;

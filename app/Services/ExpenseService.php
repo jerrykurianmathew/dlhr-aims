@@ -11,13 +11,17 @@ use InvalidArgumentException;
 
 class ExpenseService
 {
+    public function __construct(
+        protected ZohoBooksService $zohoBooksService,
+    ) {}
+
     /**
      * Create an operational expense or owner drawing while enforcing role and UTR rules.
      *
      * @throws AuthorizationException
      * @throws InvalidArgumentException
      */
-    public function createExpense(array $data, User $actor): Expense
+    public function createExpense(array $data, User $actor, bool $autoSyncZoho = true): Expense
     {
         $category = ExpenseCategory::findOrFail($data['expense_category_id']);
         $isDrawing = !$category->is_operational;
@@ -40,7 +44,11 @@ class ExpenseService
             'receipt_image' => $data['receipt_image'] ?? null,
         ]);
 
-        return $expense->load(['category', 'paymentMethod']);
+        if ($autoSyncZoho) {
+            $this->zohoBooksService->tryAutoSyncExpense($expense);
+        }
+
+        return $expense->fresh(['category', 'paymentMethod']);
     }
 
     /**
@@ -54,13 +62,21 @@ class ExpenseService
      */
     public function createExpensesBatch(array $expensesData, User $actor): array
     {
-        return DB::transaction(function () use ($expensesData, $actor): array {
+        $expenses = DB::transaction(function () use ($expensesData, $actor): array {
             $created = [];
             foreach ($expensesData as $itemData) {
-                $created[] = $this->createExpense($itemData, $actor);
+                $created[] = $this->createExpense($itemData, $actor, false);
             }
 
             return $created;
         });
+
+        $synced = [];
+        foreach ($expenses as $expense) {
+            $this->zohoBooksService->tryAutoSyncExpense($expense);
+            $synced[] = $expense->fresh(['category', 'paymentMethod']);
+        }
+
+        return $synced;
     }
 }

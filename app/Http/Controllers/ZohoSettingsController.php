@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\ExpenseCategory;
 use App\Models\GstRate;
 use App\Services\ZohoBooksService;
 use Illuminate\Http\Request;
@@ -92,8 +93,9 @@ class ZohoSettingsController extends Controller
             );
             $meta = $this->zohoBooksService->fetchAndAutoMapMetadata();
             $message = sprintf(
-                'Connected to Zoho Books and fetched %d accounts and %d tax rules.',
+                'Connected to Zoho Books and fetched %d cash/bank accounts, %d expense/equity accounts, and %d tax rules.',
                 count($meta['accounts']),
+                count($meta['expense_accounts']),
                 count($meta['taxes'])
             );
 
@@ -123,8 +125,9 @@ class ZohoSettingsController extends Controller
                 ->route('settings.index', ['tab' => 'zoho'])
                 ->with('settings_tab', 'zoho')
                 ->with('success', sprintf(
-                    'Connected to Zoho Books via Self-Client token and fetched %d accounts and %d tax rules.',
+                    'Connected to Zoho Books via Self-Client token and fetched %d cash/bank accounts, %d expense/equity accounts, and %d tax rules.',
                     count($meta['accounts']),
+                    count($meta['expense_accounts']),
                     count($meta['taxes'])
                 ));
         } catch (Throwable $e) {
@@ -151,8 +154,9 @@ class ZohoSettingsController extends Controller
                 ->route('settings.index', ['tab' => 'zoho'])
                 ->with('settings_tab', 'zoho')
                 ->with('success', sprintf(
-                    'Fetched %d Zoho cash/bank accounts and %d tax rules (auto-mapped unmapped items).',
+                    'Fetched %d Zoho cash/bank accounts, %d expense/equity accounts, and %d tax rules (auto-mapped unmapped items).',
                     count($meta['accounts']),
+                    count($meta['expense_accounts']),
                     count($meta['taxes'])
                 ));
         } catch (Throwable $e) {
@@ -169,6 +173,8 @@ class ZohoSettingsController extends Controller
             'accounts' => ['nullable', 'array'],
             'accounts.*.zoho_account_id' => ['nullable', 'string', 'max:100'],
             'accounts.*.zoho_payment_mode' => ['nullable', 'in:cash,upi,banktransfer,bankremittance,creditcard,check,others'],
+            'expense_categories' => ['nullable', 'array'],
+            'expense_categories.*.zoho_account_id' => ['nullable', 'string', 'max:100'],
             'gst_rates' => ['nullable', 'array'],
             'gst_rates.*.zoho_tax_id' => ['nullable', 'string', 'max:100'],
         ]);
@@ -179,6 +185,15 @@ class ZohoSettingsController extends Controller
                 $account->update([
                     'zoho_account_id' => ($mapping['zoho_account_id'] ?? '') !== '' ? $mapping['zoho_account_id'] : null,
                     'zoho_payment_mode' => ($mapping['zoho_payment_mode'] ?? '') !== '' ? $mapping['zoho_payment_mode'] : null,
+                ]);
+            }
+        }
+
+        foreach ($validated['expense_categories'] ?? [] as $categoryId => $mapping) {
+            $category = ExpenseCategory::find($categoryId);
+            if ($category) {
+                $category->update([
+                    'zoho_account_id' => ($mapping['zoho_account_id'] ?? '') !== '' ? $mapping['zoho_account_id'] : null,
                 ]);
             }
         }

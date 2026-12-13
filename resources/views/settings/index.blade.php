@@ -236,7 +236,7 @@
                         @endif
                     </div>
                     <div style="font-size:12px; color:var(--text-muted); margin-top:4px">
-                        Auto-syncs created invoices and payments (initial, split &amp; subsequent) to Zoho Books while letting Zoho generate its own invoice numbers.
+                        Auto-syncs created invoices, payments (initial, split &amp; subsequent), operational expenses, and Owner Drawings to Zoho Books.
                     </div>
                 </div>
                 <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
@@ -385,6 +385,47 @@
                     </div>
 
                     <div>
+                        <div style="font-size:13px; font-weight:600; margin-bottom:8px">Expense Categories Mapping</div>
+                        <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px">Operational categories post to <strong>Zoho Expenses</strong>; non-operational categories post as <strong>Owner Drawings</strong> (Equity) via Zoho Banking.</div>
+                        <div style="overflow-x:auto">
+                            <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left">
+                                <thead>
+                                    <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                        <th style="padding:8px 12px; color:var(--text-muted); font-weight:500">AIMS Category</th>
+                                        <th style="padding:8px 12px; color:var(--text-muted); font-weight:500">Zoho Books Expense / Equity Account</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($expenseCategories as $category)
+                                        <tr style="border-bottom:1px solid var(--border-color)">
+                                            <td style="padding:10px 12px; font-weight:500">
+                                                {{ $category->name }}
+                                                @if(!$category->is_operational)
+                                                    <span style="margin-left:6px; padding:1px 6px; border-radius:10px; font-size:10.5px; background:oklch(0.92 0.05 60); color:oklch(0.45 0.12 50)">Owner Drawings</span>
+                                                @endif
+                                            </td>
+                                            <td style="padding:10px 12px">
+                                                @if(count($zohoSettings['cached_expense_accounts'] ?? []) > 0)
+                                                    <select name="expense_categories[{{ $category->id }}][zoho_account_id]" style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-app); color:var(--text-main)">
+                                                        <option value="">-- Not Mapped --</option>
+                                                        @foreach($zohoSettings['cached_expense_accounts'] as $zea)
+                                                            <option value="{{ $zea['account_id'] }}" {{ $category->zoho_account_id === $zea['account_id'] ? 'selected' : '' }}>
+                                                                {{ $zea['account_name'] }} ({{ str_replace('_', ' ', strtoupper($zea['account_type'])) }})
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                @else
+                                                    <input type="text" name="expense_categories[{{ $category->id }}][zoho_account_id]" value="{{ $category->zoho_account_id }}" placeholder="Click Fetch Zoho Accounts above or enter ID" style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:12.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div>
                         <div style="font-size:13px; font-weight:600; margin-bottom:8px">GST Rates Mapping</div>
                         <div style="overflow-x:auto">
                             <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left">
@@ -429,6 +470,48 @@
                         <button type="submit" style="padding:8px 16px; background:var(--text-main); color:var(--bg-card); font-size:13px; font-weight:500; border:none; border-radius:2px; cursor:pointer">Save Mappings</button>
                     </div>
                 </form>
+            </div>
+
+            <!-- Recent Zoho Sync Events -->
+            <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
+                <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; gap:12px">
+                    <h2 style="margin:0; font-size:15px; font-weight:600">Recent Zoho Sync Events</h2>
+                    <a href="{{ route('event-logs.index', ['source' => 'zoho']) }}" style="font-size:12.5px; color:var(--accent); text-decoration:none; font-weight:500">View Full Event Log →</a>
+                </div>
+                <div style="overflow-x:auto">
+                    <table style="width:100%; border-collapse:collapse; font-size:12.5px; text-align:left">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                <th style="padding:8px 16px; color:var(--text-muted); font-weight:500">Time</th>
+                                <th style="padding:8px 16px; color:var(--text-muted); font-weight:500">Status</th>
+                                <th style="padding:8px 16px; color:var(--text-muted); font-weight:500">Event</th>
+                                <th style="padding:8px 16px; color:var(--text-muted); font-weight:500">Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($recentZohoEvents ?? [] as $ev)
+                                @php
+                                    $evBadge = match ($ev->level) {
+                                        'success' => 'background:oklch(0.92 0.06 155); color:oklch(0.38 0.12 155);',
+                                        'error' => 'background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20);',
+                                        'warning' => 'background:oklch(0.95 0.05 60); color:oklch(0.45 0.13 50);',
+                                        default => 'background:var(--border-light); color:var(--text-muted);',
+                                    };
+                                @endphp
+                                <tr style="border-bottom:1px solid var(--border-color)">
+                                    <td style="padding:9px 16px; white-space:nowrap; font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--text-muted)">{{ $ev->created_at?->timezone(config('app.timezone'))->format('d M H:i:s') }}</td>
+                                    <td style="padding:9px 16px"><span style="padding:2px 7px; border-radius:10px; font-size:10.5px; font-weight:600; text-transform:uppercase; {{ $evBadge }}">{{ $ev->level }}</span></td>
+                                    <td style="padding:9px 16px; font-family:'IBM Plex Mono',monospace; font-size:11.5px">{{ $ev->event }}</td>
+                                    <td style="padding:9px 16px; word-break:break-word">{{ $ev->message }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="4" style="padding:20px 16px; text-align:center; color:var(--text-muted)">No Zoho sync events recorded yet.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
         @endif
