@@ -25,11 +25,11 @@ use Laravel\Mcp\Server\Attributes\Version;
     You are connected to DLHR AIMS (Dream Land Hill Residency Accounting & Invoice Management System).
     - All monetary amounts are in Indian Rupees (INR, ₹).
     - All dates must be formatted as YYYY-MM-DD.
-    - Before creating an invoice, advance, or expense, call `get_reference_data` to look up exact IDs for rooms (and their default base rates), GST rates, payment accounts, and expense categories.
-    - When billing a returning client, call `search_clients` first to obtain their `client_id`; otherwise pass `client_name` for a quick one-time guest invoice.
-    - Before creating an invoice for a room, optionally check `list_unconsumed_advances` if the guest paid an advance beforehand.
+    - To minimize confirmation prompts for the user, call `create_invoice`, `add_invoice_payment`, `create_advance`, and `create_expense` DIRECTLY using human-friendly names (`room_number` / `room_numbers`, `gst_percentage`, `payment_method`, `category_name`) whenever the user already provides those details — do NOT call `get_reference_data` first just to look up IDs.
+    - Only call `get_reference_data` (which returns rooms, GST rates, accounts, expense categories, unconsumed advances, and clients in a single call) when you need to discover available options or look up an existing client/advance.
+    - When billing a returning client whose `client_id` is known, pass `client_id`; otherwise pass `client_name` for a quick one-time guest invoice.
     - For invoices with an initial payment, `payment_date` defaults to `invoice_date` unless the user specifies a different payment date.
-    - Always confirm critical details (client/guest, room, nights, rate, GST, payment amount/method, or expense category/amount) if the user's request is ambiguous before invoking write tools.
+    - Confirm critical details (client/guest, room, nights, rate, GST, payment amount/method, or expense category/amount) if the user's request is ambiguous before invoking write tools.
 MARKDOWN)]
 class AimsServer extends Server
 {

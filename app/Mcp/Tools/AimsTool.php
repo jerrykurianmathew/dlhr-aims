@@ -2,8 +2,15 @@
 
 namespace App\Mcp\Tools;
 
+use App\Models\Account;
+use App\Models\ExpenseCategory;
+use App\Models\GstRate;
 use App\Models\Invoice;
+use App\Models\Room;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
@@ -136,5 +143,179 @@ abstract class AimsTool extends Tool
         }
 
         return $data;
+    }
+
+    /**
+     * Resolve a Room by ID or human-friendly room number (e.g. "102" or "Room 102").
+     *
+     * @throws InvalidArgumentException
+     */
+    protected function resolveRoom(?int $roomId, ?string $roomNumber): Room
+    {
+        if ($roomId !== null) {
+            return Room::find($roomId) ?? throw new InvalidArgumentException("Room ID {$roomId} not found.");
+        }
+
+        $needle = trim((string) preg_replace('/^room\s+/i', '', trim((string) $roomNumber)));
+        if ($needle === '') {
+            throw new InvalidArgumentException('Each item must specify either room_id or room_number.');
+        }
+
+        $rooms = Room::orderBy('room_number')->get();
+
+        /** @var Room */
+        return $this->matchNamedRecord(
+            $rooms,
+            $needle,
+            fn (Room $r): string => (string) $r->room_number,
+            'Room',
+            $rooms->pluck('room_number')->all(),
+        );
+    }
+
+    /**
+     * Resolve a GstRate by ID or numeric percentage (e.g. 12 or 18).
+     *
+     * @throws InvalidArgumentException
+     */
+    protected function resolveGstRate(?int $gstRateId, ?float $gstPercentage): GstRate
+    {
+        if ($gstRateId !== null) {
+            return GstRate::find($gstRateId) ?? throw new InvalidArgumentException("GST rate ID {$gstRateId} not found.");
+        }
+
+        if ($gstPercentage === null) {
+            throw new InvalidArgumentException('Each item must specify either gst_rate_id or gst_percentage.');
+        }
+
+        $rates = GstRate::orderBy('rate_percentage')->get();
+        $matches = $rates->filter(fn (GstRate $rate): bool => abs((float) $rate->rate_percentage - $gstPercentage) < 0.01)->values();
+
+        if ($matches->count() === 1) {
+            return $matches->first();
+        }
+
+        $available = $rates->map(fn (GstRate $r): string => "{$r->name} ({$r->rate_percentage}%)")->implode(', ');
+
+        if ($matches->count() > 1) {
+            throw new InvalidArgumentException("Multiple GST rates match {$gstPercentage}%. Please specify gst_rate_id. Available: {$available}.");
+        }
+
+        throw new InvalidArgumentException("GST rate {$gstPercentage}% not found. Available: {$available}.");
+    }
+
+    /**
+     * Resolve an Account ID by numeric ID or case-insensitive account name (e.g. "Cash", "UPI").
+     *
+     * @throws InvalidArgumentException
+     */
+    protected function resolveAccountId(?int $accountId, ?string $accountName): ?int
+    {
+        if ($accountId !== null) {
+            $account = Account::find($accountId) ?? throw new InvalidArgumentException("Account ID {$accountId} not found.");
+
+            return $account->id;
+        }
+
+        $needle = trim((string) $accountName);
+        if ($needle === '') {
+            return null;
+        }
+
+        $accounts = Account::orderBy('name')->get();
+
+        /** @var Account $account */
+        $account = $this->matchNamedRecord(
+            $accounts,
+            $needle,
+            fn (Account $a): string => (string) $a->name,
+            'Payment account',
+            $accounts->pluck('name')->all(),
+        );
+
+        return $account->id;
+    }
+
+    /**
+     * Resolve an ExpenseCategory by ID or case-insensitive name.
+     *
+     * @throws InvalidArgumentException
+     */
+    protected function resolveExpenseCategory(?int $categoryId, ?string $categoryName, User $user): ExpenseCategory
+    {
+        if ($categoryId !== null) {
+            return ExpenseCategory::find($categoryId) ?? throw new InvalidArgumentException("Expense category ID {$categoryId} not found.");
+        }
+
+        $needle = trim((string) $categoryName);
+        if ($needle === '') {
+            throw new InvalidArgumentException('Provide either expense_category_id or category_name.');
+        }
+
+        $allCategories = ExpenseCategory::orderBy('name')->get();
+        $visibleNames = ($user->canViewDrawings()
+            ? $allCategories
+            : $allCategories->where('is_operational', true)
+        )->pluck('name')->values()->all();
+
+        $normalizedNeedle = mb_strtolower($needle);
+        $exact = $allCategories->filter(fn (ExpenseCategory $c): bool => mb_strtolower((string) $c->name) === $normalizedNeedle)->values();
+        $candidates = $exact->isNotEmpty()
+            ? $exact
+            : $allCategories->filter(fn (ExpenseCategory $c): bool => str_contains(mb_strtolower((string) $c->name), $normalizedNeedle))->values();
+
+        if ($candidates->count() > 1 && !$user->isAdmin()) {
+            $candidates = $candidates->where('is_operational', true)->values();
+        }
+
+        if ($candidates->count() === 1) {
+            return $candidates->first();
+        }
+
+        $available = implode(', ', $visibleNames);
+
+        if ($candidates->count() > 1) {
+            $matchedNames = $candidates->pluck('name')->implode(', ');
+            throw new InvalidArgumentException("Ambiguous expense category '{$needle}' (matches: {$matchedNames}). Available: {$available}.");
+        }
+
+        throw new InvalidArgumentException("Expense category '{$needle}' not found. Available: {$available}.");
+    }
+
+    /**
+     * Match a single Eloquent model by exact case-insensitive label first, then unique substring match.
+     *
+     * @param  EloquentCollection<int, Model>  $records
+     * @param  callable(Model): string  $labelExtractor
+     * @param  array<int, string>  $availableLabels
+     *
+     * @throws InvalidArgumentException
+     */
+    private function matchNamedRecord(
+        EloquentCollection $records,
+        string $needle,
+        callable $labelExtractor,
+        string $entityLabel,
+        array $availableLabels,
+    ): Model {
+        $normalizedNeedle = mb_strtolower($needle);
+        $exact = $records->filter(fn (Model $record): bool => mb_strtolower($labelExtractor($record)) === $normalizedNeedle)->values();
+
+        $matches = $exact->isNotEmpty()
+            ? $exact
+            : $records->filter(fn (Model $record): bool => str_contains(mb_strtolower($labelExtractor($record)), $normalizedNeedle))->values();
+
+        if ($matches->count() === 1) {
+            return $matches->first();
+        }
+
+        $available = implode(', ', $availableLabels);
+
+        if ($matches->count() > 1) {
+            $matchedLabels = $matches->map($labelExtractor)->implode(', ');
+            throw new InvalidArgumentException("Ambiguous {$entityLabel} '{$needle}' (matches: {$matchedLabels}). Available: {$available}.");
+        }
+
+        throw new InvalidArgumentException("{$entityLabel} '{$needle}' not found. Available: {$available}.");
     }
 }

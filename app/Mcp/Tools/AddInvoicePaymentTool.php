@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Models\Invoice;
 use App\Services\InvoiceService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use InvalidArgumentException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
@@ -27,7 +28,8 @@ class AddInvoicePaymentTool extends AimsTool
             'invoice_number' => $schema->string()->max(100)->description('Invoice number such as INV-2612-0001 (provide either invoice_id or invoice_number).'),
             'amount' => $schema->number()->min(0.01)->description('Payment amount in INR (minimum 0.01).')->required(),
             'payment_date' => $schema->string()->description('Payment date in YYYY-MM-DD format (defaults to today).'),
-            'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID from get_reference_data.'),
+            'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID (or use payment_method).'),
+            'payment_method' => $schema->string()->max(255)->description('Optional payment account name such as "Cash", "UPI", or "Bank".'),
             'notes' => $schema->string()->max(1000)->description('Optional payment reference or notes (e.g. UTR, cheque number).'),
         ];
     }
@@ -49,6 +51,7 @@ class AddInvoicePaymentTool extends AimsTool
             'amount' => ['required', 'numeric', 'min:0.01'],
             'payment_date' => ['required', 'date_format:Y-m-d'],
             'payment_method_id' => ['nullable', 'integer', 'exists:accounts,id'],
+            'payment_method' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -58,6 +61,15 @@ class AddInvoicePaymentTool extends AimsTool
 
         if (!$invoice) {
             return Response::error('Invoice not found.');
+        }
+
+        try {
+            $validated['payment_method_id'] = $this->resolveAccountId(
+                isset($validated['payment_method_id']) ? (int) $validated['payment_method_id'] : null,
+                $validated['payment_method'] ?? null,
+            );
+        } catch (InvalidArgumentException $e) {
+            return Response::error($e->getMessage());
         }
 
         $payment = $invoiceService->addPayment($invoice, $validated);

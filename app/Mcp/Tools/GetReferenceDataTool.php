@@ -3,16 +3,22 @@
 namespace App\Mcp\Tools;
 
 use App\Models\Account;
+use App\Models\Advance;
+use App\Models\Client;
 use App\Models\ExpenseCategory;
 use App\Models\GstRate;
 use App\Models\Room;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[IsReadOnly]
+#[IsDestructive(false)]
+#[IsIdempotent]
 #[IsOpenWorld(false)]
 class GetReferenceDataTool extends AimsTool
 {
@@ -20,7 +26,7 @@ class GetReferenceDataTool extends AimsTool
 
     protected string $title = 'Get Reference Data';
 
-    protected string $description = 'List all rooms (with base rates), GST rates, payment accounts, and expense categories needed to create invoices, advances, or expenses.';
+    protected string $description = 'List all rooms (with base rates), GST rates, payment accounts, expense categories, unconsumed advances, and clients in a single call.';
 
     public function schema(JsonSchema $schema): array
     {
@@ -73,6 +79,31 @@ class GetReferenceDataTool extends AimsTool
                     'id' => $category->id,
                     'name' => $category->name,
                     'is_operational' => (bool) $category->is_operational,
+                ])->values()->all(),
+            'unconsumed_advances' => Advance::with(['rooms:id,room_number', 'paymentMethod:id,name'])
+                ->where('is_consumed', false)
+                ->orderBy('date', 'desc')
+                ->get()
+                ->map(fn (Advance $adv) => [
+                    'id' => $adv->id,
+                    'customer_name' => $adv->customer_name,
+                    'amount' => round((float) $adv->amount, 2),
+                    'date' => $adv->date,
+                    'booking_date' => $adv->booking_date,
+                    'payment_method' => $adv->paymentMethod?->name,
+                    'room_ids' => $adv->rooms->pluck('id')->values()->all(),
+                    'room_numbers' => $adv->rooms->pluck('room_number')->values()->all(),
+                ])->values()->all(),
+            'total_clients' => Client::count(),
+            'clients' => Client::orderBy('name')
+                ->limit(100)
+                ->get(['id', 'name', 'company_name', 'phone', 'gst_number'])
+                ->map(fn (Client $client) => [
+                    'id' => $client->id,
+                    'name' => $client->name,
+                    'company_name' => $client->company_name,
+                    'phone' => $client->phone,
+                    'gst_number' => $client->gst_number,
                 ])->values()->all(),
         ]);
     }

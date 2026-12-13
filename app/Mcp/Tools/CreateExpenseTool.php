@@ -24,10 +24,12 @@ class CreateExpenseTool extends AimsTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'expense_category_id' => $schema->integer()->min(1)->description('Expense category ID from get_reference_data.')->required(),
+            'expense_category_id' => $schema->integer()->min(1)->description('Expense category ID (provide either expense_category_id or category_name).'),
+            'category_name' => $schema->string()->max(255)->description('Expense category name such as "Electricity", "Housekeeping", or "Maintenance" (provide either category_name or expense_category_id).'),
             'amount' => $schema->number()->min(0.01)->description('Expense amount in INR (minimum 0.01).')->required(),
             'date' => $schema->string()->description('Expense date in YYYY-MM-DD format (defaults to today).'),
-            'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID from get_reference_data.'),
+            'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID (or use payment_method).'),
+            'payment_method' => $schema->string()->max(255)->description('Optional payment account name such as "Cash", "UPI", or "Bank".'),
             'utr_number' => $schema->string()->max(100)->description('Bank UTR / reference number (mandatory for non-operational owner drawings).'),
             'notes' => $schema->string()->max(2000)->description('Optional description or remarks.'),
         ];
@@ -45,15 +47,28 @@ class CreateExpenseTool extends AimsTool
         }
 
         $validated = $request->validate([
-            'expense_category_id' => ['required', 'integer', 'exists:expense_categories,id'],
+            'expense_category_id' => ['nullable', 'integer', 'exists:expense_categories,id', 'required_without:category_name'],
+            'category_name' => ['nullable', 'string', 'max:255', 'required_without:expense_category_id'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'date' => ['required', 'date_format:Y-m-d'],
             'payment_method_id' => ['nullable', 'integer', 'exists:accounts,id'],
+            'payment_method' => ['nullable', 'string', 'max:255'],
             'utr_number' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
         try {
+            $category = $this->resolveExpenseCategory(
+                isset($validated['expense_category_id']) ? (int) $validated['expense_category_id'] : null,
+                $validated['category_name'] ?? null,
+                $user,
+            );
+            $validated['expense_category_id'] = $category->id;
+            $validated['payment_method_id'] = $this->resolveAccountId(
+                isset($validated['payment_method_id']) ? (int) $validated['payment_method_id'] : null,
+                $validated['payment_method'] ?? null,
+            );
+
             $expense = $expenseService->createExpense($validated, $user);
         } catch (AuthorizationException|InvalidArgumentException $e) {
             return Response::error($e->getMessage());

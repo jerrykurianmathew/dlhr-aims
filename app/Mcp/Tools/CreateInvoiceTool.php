@@ -19,12 +19,12 @@ class CreateInvoiceTool extends AimsTool
 
     protected string $title = 'Create Invoice';
 
-    protected string $description = 'Create a new GST invoice with one or more room line items, optional discounts, optional applied advances, and optional initial/split payments with payment_date (defaults to invoice_date).';
+    protected string $description = 'Create a new GST invoice with one or more room line items (accepting room_number/gst_percentage or IDs), optional discounts, optional applied advances, and optional initial/split payments with payment_date (defaults to invoice_date).';
 
     public function schema(JsonSchema $schema): array
     {
         return [
-            'client_id' => $schema->integer()->min(1)->description('Existing client ID from search_clients. Provide either client_id or client_name.'),
+            'client_id' => $schema->integer()->min(1)->description('Existing client ID from search_clients or get_reference_data. Provide either client_id or client_name.'),
             'client_name' => $schema->string()->max(255)->description('One-time guest/client name if not selecting an existing client_id.'),
             'invoice_date' => $schema->string()->description('Invoice date in YYYY-MM-DD format (defaults to today).'),
             'check_in_date' => $schema->string()->description('Optional check-in date (YYYY-MM-DD).'),
@@ -32,10 +32,12 @@ class CreateInvoiceTool extends AimsTool
             'customer_notes' => $schema->string()->max(2000)->description('Optional notes or terms for the customer.'),
             'items' => $schema->array()
                 ->items($schema->object([
-                    'room_id' => $schema->integer()->min(1)->description('Room ID from get_reference_data.')->required(),
+                    'room_id' => $schema->integer()->min(1)->description('Room ID (provide either room_id or room_number).'),
+                    'room_number' => $schema->string()->max(50)->description('Room number such as "102" or "Room 102" (provide either room_number or room_id).'),
                     'nights' => $schema->integer()->min(1)->description('Number of nights (minimum 1).')->required(),
                     'base_rate' => $schema->number()->min(0)->description('Per-night rate in INR. Omit to use the room default base_rate.'),
-                    'gst_rate_id' => $schema->integer()->min(1)->description('GST rate ID from get_reference_data.')->required(),
+                    'gst_rate_id' => $schema->integer()->min(1)->description('GST rate ID (provide either gst_rate_id or gst_percentage).'),
+                    'gst_percentage' => $schema->number()->min(0)->description('GST percentage such as 0, 5, 12, or 18 (provide either gst_percentage or gst_rate_id).'),
                     'discount_type' => $schema->string()->enum(['percentage', 'fixed'])->description('Optional discount type: percentage or fixed.'),
                     'discount_value' => $schema->number()->min(0)->description('Optional discount amount or percentage value.'),
                 ])->withoutAdditionalProperties())
@@ -45,12 +47,14 @@ class CreateInvoiceTool extends AimsTool
             'adjustment' => $schema->number()->description('Optional signed rounding/adjustment amount in INR.'),
             'applied_advance_ids' => $schema->array()
                 ->items($schema->integer()->min(1))
-                ->description('Optional unconsumed advance IDs from list_unconsumed_advances to apply to this invoice.'),
+                ->description('Optional unconsumed advance IDs to apply to this invoice.'),
             'payment_amount' => $schema->number()->min(0)->description('Optional initial payment amount received in INR.'),
-            'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID from get_reference_data for the initial payment.'),
+            'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID for the initial payment (or use payment_method).'),
+            'payment_method' => $schema->string()->max(255)->description('Optional payment account name such as "Cash", "UPI", or "Bank" for the initial payment.'),
             'payment_date' => $schema->string()->description('Optional payment date (YYYY-MM-DD) for the initial/split payment. Defaults to invoice_date.'),
             'split_payment_amount' => $schema->number()->min(0)->description('Optional second split payment amount in INR.'),
-            'split_payment_method_id' => $schema->integer()->min(1)->description('Optional account ID from get_reference_data for the split payment.'),
+            'split_payment_method_id' => $schema->integer()->min(1)->description('Optional account ID for the split payment (or use split_payment_method).'),
+            'split_payment_method' => $schema->string()->max(255)->description('Optional payment account name such as "Cash", "UPI", or "Bank" for the split payment.'),
         ];
     }
 
@@ -75,10 +79,12 @@ class CreateInvoiceTool extends AimsTool
             'client_name' => ['nullable', 'string', 'max:255', 'required_without:client_id'],
             'customer_notes' => ['nullable', 'string', 'max:2000'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.room_id' => ['required', 'integer', 'exists:rooms,id'],
+            'items.*.room_id' => ['nullable', 'integer', 'exists:rooms,id', 'required_without:items.*.room_number'],
+            'items.*.room_number' => ['nullable', 'string', 'max:50', 'required_without:items.*.room_id'],
             'items.*.nights' => ['required', 'integer', 'min:1'],
             'items.*.base_rate' => ['nullable', 'numeric', 'min:0'],
-            'items.*.gst_rate_id' => ['required', 'integer', 'exists:gst_rates,id'],
+            'items.*.gst_rate_id' => ['nullable', 'integer', 'exists:gst_rates,id', 'required_without:items.*.gst_percentage'],
+            'items.*.gst_percentage' => ['nullable', 'numeric', 'min:0', 'required_without:items.*.gst_rate_id'],
             'items.*.discount_type' => ['nullable', 'in:percentage,fixed'],
             'items.*.discount_value' => ['nullable', 'numeric', 'min:0'],
             'adjustment' => ['nullable', 'numeric'],
@@ -86,12 +92,40 @@ class CreateInvoiceTool extends AimsTool
             'applied_advance_ids.*' => ['integer', 'exists:advances,id'],
             'payment_amount' => ['nullable', 'numeric', 'min:0'],
             'payment_method_id' => ['nullable', 'integer', 'exists:accounts,id'],
+            'payment_method' => ['nullable', 'string', 'max:255'],
             'payment_date' => ['nullable', 'date_format:Y-m-d'],
             'split_payment_amount' => ['nullable', 'numeric', 'min:0'],
             'split_payment_method_id' => ['nullable', 'integer', 'exists:accounts,id'],
+            'split_payment_method' => ['nullable', 'string', 'max:255'],
         ]);
 
         try {
+            $validated['items'] = array_map(function (array $item): array {
+                $room = $this->resolveRoom(
+                    isset($item['room_id']) ? (int) $item['room_id'] : null,
+                    $item['room_number'] ?? null,
+                );
+                $gstRate = $this->resolveGstRate(
+                    isset($item['gst_rate_id']) ? (int) $item['gst_rate_id'] : null,
+                    isset($item['gst_percentage']) ? (float) $item['gst_percentage'] : null,
+                );
+
+                return [
+                    ...$item,
+                    'room_id' => $room->id,
+                    'gst_rate_id' => $gstRate->id,
+                ];
+            }, $validated['items']);
+
+            $validated['payment_method_id'] = $this->resolveAccountId(
+                isset($validated['payment_method_id']) ? (int) $validated['payment_method_id'] : null,
+                $validated['payment_method'] ?? null,
+            );
+            $validated['split_payment_method_id'] = $this->resolveAccountId(
+                isset($validated['split_payment_method_id']) ? (int) $validated['split_payment_method_id'] : null,
+                $validated['split_payment_method'] ?? null,
+            );
+
             $invoice = $invoiceService->createInvoice($validated);
         } catch (InvalidArgumentException|ModelNotFoundException $e) {
             return Response::error($e->getMessage());

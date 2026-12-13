@@ -4,6 +4,7 @@ namespace App\Mcp\Tools;
 
 use App\Services\AdvanceService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use InvalidArgumentException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
@@ -27,11 +28,15 @@ class CreateAdvanceTool extends AimsTool
             'room_ids' => $schema->array()
                 ->items($schema->integer()->min(1))
                 ->min(1)
-                ->description('Array of room IDs from get_reference_data associated with this booking.')
-                ->required(),
+                ->description('Array of room IDs associated with this booking (provide either room_ids or room_numbers).'),
+            'room_numbers' => $schema->array()
+                ->items($schema->string()->max(50))
+                ->min(1)
+                ->description('Array of room numbers such as ["101", "102"] (provide either room_numbers or room_ids).'),
             'date' => $schema->string()->description('Date advance was received in YYYY-MM-DD format (defaults to today).'),
             'booking_date' => $schema->string()->description('Optional check-in / booking date in YYYY-MM-DD format.'),
-            'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID from get_reference_data.'),
+            'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID (or use payment_method).'),
+            'payment_method' => $schema->string()->max(255)->description('Optional payment account name such as "Cash", "UPI", or "Bank".'),
         ];
     }
 
@@ -49,12 +54,30 @@ class CreateAdvanceTool extends AimsTool
         $validated = $request->validate([
             'customer_name' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'room_ids' => ['required', 'array', 'min:1'],
+            'room_ids' => ['nullable', 'array', 'min:1', 'required_without:room_numbers'],
             'room_ids.*' => ['integer', 'exists:rooms,id'],
+            'room_numbers' => ['nullable', 'array', 'min:1', 'required_without:room_ids'],
+            'room_numbers.*' => ['string', 'max:50'],
             'date' => ['required', 'date_format:Y-m-d'],
             'booking_date' => ['nullable', 'date_format:Y-m-d'],
             'payment_method_id' => ['nullable', 'integer', 'exists:accounts,id'],
+            'payment_method' => ['nullable', 'string', 'max:255'],
         ]);
+
+        try {
+            $resolvedRoomIds = array_map('intval', $validated['room_ids'] ?? []);
+            foreach ($validated['room_numbers'] ?? [] as $roomNumber) {
+                $resolvedRoomIds[] = $this->resolveRoom(null, $roomNumber)->id;
+            }
+            $validated['room_ids'] = array_values(array_unique($resolvedRoomIds));
+
+            $validated['payment_method_id'] = $this->resolveAccountId(
+                isset($validated['payment_method_id']) ? (int) $validated['payment_method_id'] : null,
+                $validated['payment_method'] ?? null,
+            );
+        } catch (InvalidArgumentException $e) {
+            return Response::error($e->getMessage());
+        }
 
         $advance = $advanceService->createAdvance($validated);
 
