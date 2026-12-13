@@ -37,7 +37,7 @@ class InvoiceService
     /**
      * Create an invoice with line items, GST, optional advances, and optional initial/split payments.
      */
-    public function createInvoice(array $data): Invoice
+    public function createInvoice(array $data, bool $autoSyncZoho = true): Invoice
     {
         $invoice = DB::transaction(function () use ($data): Invoice {
             $appliedAdvanceIds = array_values(array_unique(array_map('intval', $data['applied_advance_ids'] ?? [])));
@@ -149,9 +149,37 @@ class InvoiceService
             return $invoice;
         });
 
-        $this->zohoBooksService->tryAutoSyncInvoice($invoice);
+        if ($autoSyncZoho) {
+            $this->zohoBooksService->tryAutoSyncInvoice($invoice);
+        }
 
         return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account']);
+    }
+
+    /**
+     * Atomically create multiple invoices in a single transaction, then trigger Zoho auto-sync per invoice.
+     *
+     * @param  array<int, array<string, mixed>>  $invoicesData
+     * @return array<int, Invoice>
+     */
+    public function createInvoicesBatch(array $invoicesData): array
+    {
+        $invoices = DB::transaction(function () use ($invoicesData): array {
+            $created = [];
+            foreach ($invoicesData as $invoiceData) {
+                $created[] = $this->createInvoice($invoiceData, false);
+            }
+
+            return $created;
+        });
+
+        $synced = [];
+        foreach ($invoices as $invoice) {
+            $this->zohoBooksService->tryAutoSyncInvoice($invoice);
+            $synced[] = $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account']);
+        }
+
+        return $synced;
     }
 
     /**

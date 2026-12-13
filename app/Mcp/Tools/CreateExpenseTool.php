@@ -19,7 +19,7 @@ class CreateExpenseTool extends AimsTool
 
     protected string $title = 'Create Expense';
 
-    protected string $description = 'Record an operational expense (or, for Admin users only, a non-operational owner drawing with a mandatory UTR reference number).';
+    protected string $description = 'Record an operational expense (or, for Admin users only, a non-operational owner drawing with a mandatory UTR reference number). For recording multiple expenses at once, use create_expenses instead.';
 
     public function schema(JsonSchema $schema): array
     {

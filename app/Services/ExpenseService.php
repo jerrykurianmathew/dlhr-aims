@@ -6,6 +6,7 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class ExpenseService
@@ -40,5 +41,26 @@ class ExpenseService
         ]);
 
         return $expense->load(['category', 'paymentMethod']);
+    }
+
+    /**
+     * Atomically record multiple operational expenses or owner drawings in a single transaction.
+     *
+     * @param  array<int, array<string, mixed>>  $expensesData
+     * @return array<int, Expense>
+     *
+     * @throws AuthorizationException
+     * @throws InvalidArgumentException
+     */
+    public function createExpensesBatch(array $expensesData, User $actor): array
+    {
+        return DB::transaction(function () use ($expensesData, $actor): array {
+            $created = [];
+            foreach ($expensesData as $itemData) {
+                $created[] = $this->createExpense($itemData, $actor);
+            }
+
+            return $created;
+        });
     }
 }

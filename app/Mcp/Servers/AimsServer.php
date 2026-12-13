@@ -6,7 +6,9 @@ use App\Mcp\Tools\AddInvoicePaymentTool;
 use App\Mcp\Tools\CreateAdvanceTool;
 use App\Mcp\Tools\CreateClientTool;
 use App\Mcp\Tools\CreateExpenseTool;
+use App\Mcp\Tools\CreateExpensesTool;
 use App\Mcp\Tools\CreateInvoiceTool;
+use App\Mcp\Tools\CreateInvoicesTool;
 use App\Mcp\Tools\GetInvoiceTool;
 use App\Mcp\Tools\GetReferenceDataTool;
 use App\Mcp\Tools\GetReportSummaryTool;
@@ -25,7 +27,9 @@ use Laravel\Mcp\Server\Attributes\Version;
     You are connected to DLHR AIMS (Dream Land Hill Residency Accounting & Invoice Management System).
     - All monetary amounts are in Indian Rupees (INR, ₹).
     - All dates must be formatted as YYYY-MM-DD.
-    - To minimize confirmation prompts for the user, call `create_invoice`, `add_invoice_payment`, `create_advance`, and `create_expense` DIRECTLY using human-friendly names (`room_number` / `room_numbers`, `gst_percentage`, `payment_method`, `category_name`) whenever the user already provides those details — do NOT call `get_reference_data` first just to look up IDs.
+    - To minimize confirmation prompts for the user, call `create_invoice`, `create_invoices`, `add_invoice_payment`, `create_advance`, `create_expense`, and `create_expenses` DIRECTLY using human-friendly names (`room_number` / `room_numbers`, `gst_percentage`, `payment_method`, `category_name`) whenever the user already provides those details — do NOT call `get_reference_data` first just to look up IDs.
+    - When recording 2 or more expenses in one request, ALWAYS use a single `create_expenses` call instead of making multiple `create_expense` calls.
+    - When creating 2 or more invoices in one request, ALWAYS use a single `create_invoices` call instead of making multiple `create_invoice` calls.
     - Only call `get_reference_data` (which returns rooms, GST rates, accounts, expense categories, unconsumed advances, and clients in a single call) when you need to discover available options or look up an existing client/advance.
     - When billing a returning client whose `client_id` is known, pass `client_id`; otherwise pass `client_name` for a quick one-time guest invoice.
     - For invoices with an initial payment, `payment_date` defaults to `invoice_date` unless the user specifies a different payment date.
@@ -47,9 +51,11 @@ class AimsServer extends Server
         ListExpensesTool::class,
         GetReportSummaryTool::class,
         CreateInvoiceTool::class,
+        CreateInvoicesTool::class,
         AddInvoicePaymentTool::class,
         CreateAdvanceTool::class,
         CreateExpenseTool::class,
+        CreateExpensesTool::class,
         CreateClientTool::class,
     ];
 }

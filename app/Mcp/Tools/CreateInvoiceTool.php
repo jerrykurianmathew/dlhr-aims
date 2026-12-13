@@ -19,7 +19,7 @@ class CreateInvoiceTool extends AimsTool
 
     protected string $title = 'Create Invoice';
 
-    protected string $description = 'Create a new GST invoice with one or more room line items (accepting room_number/gst_percentage or IDs), optional discounts, optional applied advances, and optional initial/split payments with payment_date (defaults to invoice_date).';
+    protected string $description = 'Create a new GST invoice with one or more room line items (accepting room_number/gst_percentage or IDs), optional discounts, optional applied advances, and optional initial/split payments with payment_date (defaults to invoice_date). For creating multiple invoices at once, use create_invoices instead.';
 
     public function schema(JsonSchema $schema): array
     {
