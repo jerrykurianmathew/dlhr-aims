@@ -22,6 +22,22 @@ class ZohoBooksService
 
     private const TOKEN_CACHE_KEY = 'zoho_books_access_token';
 
+    private const ACCOUNTS_SERVER_DC_MAP = [
+        'https://accounts.zoho.in' => 'in',
+        'https://accounts.zoho.com' => 'com',
+        'https://accounts.zoho.eu' => 'eu',
+        'https://accounts.zoho.com.au' => 'com.au',
+        'https://accounts.zoho.jp' => 'jp',
+    ];
+
+    private const LOCATION_DC_MAP = [
+        'in' => 'in',
+        'us' => 'com',
+        'eu' => 'eu',
+        'au' => 'com.au',
+        'jp' => 'jp',
+    ];
+
     /**
      * Two-digit Indian GST state code to Zoho two-letter state code map.
      */
@@ -43,13 +59,18 @@ class ZohoBooksService
         $dc = Setting::get('zoho_dc') ?: (string) config('services.zoho_books.dc', 'in');
 
         $rawSecret = Setting::get('zoho_client_secret');
-        $clientSecret = $rawSecret
-            ? $this->decryptSecret($rawSecret)
-            : (string) config('services.zoho_books.client_secret', '');
+        $secretCorrupted = false;
+        if ($rawSecret) {
+            $decryptedSecret = $this->decryptSecret($rawSecret);
+            $clientSecret = $decryptedSecret['value'];
+            $secretCorrupted = $decryptedSecret['corrupted'];
+        } else {
+            $clientSecret = (string) config('services.zoho_books.client_secret', '');
+        }
 
         $rawRefresh = Setting::get('zoho_refresh_token');
         $refreshToken = $rawRefresh
-            ? $this->decryptSecret($rawRefresh)
+            ? $this->decryptSecret($rawRefresh)['value']
             : (string) config('services.zoho_books.refresh_token', '');
 
         return [
@@ -58,7 +79,22 @@ class ZohoBooksService
             'organization_id' => trim((string) $orgId),
             'refresh_token' => trim((string) $refreshToken),
             'dc' => trim((string) $dc) ?: 'in',
+            'secret_corrupted' => $secretCorrupted,
         ];
+    }
+
+    public function maskValue(string $value): string
+    {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return '(empty)';
+        }
+
+        if (strlen($trimmed) >= 8) {
+            return substr($trimmed, 0, 4) . '...' . substr($trimmed, -4);
+        }
+
+        return str_repeat('*', strlen($trimmed));
     }
 
     public function hasClientCredentials(): bool
@@ -131,12 +167,56 @@ class ZohoBooksService
         ]);
     }
 
-    public function exchangeGrantCode(string $code, ?string $redirectUri = null): void
+    /**
+     * Resolve the Zoho Accounts OAuth server URL and matching DC from callback params or saved config.
+     *
+     * @return array{accounts_url: string, dc: string}
+     */
+    public function resolveAccountsEndpoint(?string $callbackAccountsServer = null, ?string $callbackLocation = null): array
     {
+        $normalizedServer = rtrim(strtolower(trim((string) $callbackAccountsServer)), '/');
+        if ($normalizedServer !== '' && isset(self::ACCOUNTS_SERVER_DC_MAP[$normalizedServer])) {
+            return [
+                'accounts_url' => $normalizedServer,
+                'dc' => self::ACCOUNTS_SERVER_DC_MAP[$normalizedServer],
+            ];
+        }
+
+        $normalizedLocation = strtolower(trim((string) $callbackLocation));
+        if ($normalizedLocation !== '' && isset(self::LOCATION_DC_MAP[$normalizedLocation])) {
+            $dc = self::LOCATION_DC_MAP[$normalizedLocation];
+
+            return [
+                'accounts_url' => "https://accounts.zoho.{$dc}",
+                'dc' => $dc,
+            ];
+        }
+
+        return [
+            'accounts_url' => $this->accountsBaseUrl(),
+            'dc' => $this->getCredentials()['dc'],
+        ];
+    }
+
+    public function exchangeGrantCode(
+        string $code,
+        ?string $redirectUri = null,
+        ?string $callbackAccountsServer = null,
+        ?string $callbackLocation = null,
+    ): void {
         $creds = $this->getCredentials();
+        if ($creds['secret_corrupted']) {
+            throw new RuntimeException('Stored Zoho Client Secret could not be decrypted. Please re-enter and save your Zoho Client Secret.');
+        }
+
         if ($creds['client_id'] === '' || $creds['client_secret'] === '') {
             throw new RuntimeException('Save Zoho Client ID and Client Secret before connecting.');
         }
+
+        [
+            'accounts_url' => $accountsUrl,
+            'dc' => $resolvedDc,
+        ] = $this->resolveAccountsEndpoint($callbackAccountsServer, $callbackLocation);
 
         $params = [
             'grant_type' => 'authorization_code',
@@ -149,14 +229,48 @@ class ZohoBooksService
             $params['redirect_uri'] = $redirectUri;
         }
 
+        $tokenEndpoint = $accountsUrl . '/oauth/v2/token';
         $response = Http::timeout(20)
             ->asForm()
-            ->post($this->accountsBaseUrl() . '/oauth/v2/token', $params);
+            ->post($tokenEndpoint, $params);
 
         $json = $response->json() ?? [];
-        if (!$response->successful() || empty($json['refresh_token']) && empty($json['access_token'])) {
+        if (!$response->successful() || (empty($json['refresh_token']) && empty($json['access_token']))) {
             $error = $json['error'] ?? $response->body();
-            throw new RuntimeException('Zoho OAuth token exchange failed: ' . $error);
+            if (!empty($json['error_description'])) {
+                $error .= ' (' . $json['error_description'] . ')';
+            }
+
+            $diag = sprintf(
+                'endpoint=%s, redirect_uri=%s, client_id=%s (len=%d), secret=%s (len=%d), cb_server=%s, cb_loc=%s',
+                $tokenEndpoint,
+                $redirectUri ?: '(none)',
+                $this->maskValue($creds['client_id']),
+                strlen($creds['client_id']),
+                $this->maskValue($creds['client_secret']),
+                strlen($creds['client_secret']),
+                $callbackAccountsServer ?: '(none)',
+                $callbackLocation ?: '(none)'
+            );
+
+            Log::warning('Zoho OAuth token exchange failed', [
+                'error' => $error,
+                'status' => $response->status(),
+                'endpoint' => $tokenEndpoint,
+                'redirect_uri' => $redirectUri ?: '(none)',
+                'client_id' => $this->maskValue($creds['client_id']),
+                'client_id_len' => strlen($creds['client_id']),
+                'secret_preview' => $this->maskValue($creds['client_secret']),
+                'secret_len' => strlen($creds['client_secret']),
+                'cb_server' => $callbackAccountsServer ?: '(none)',
+                'cb_loc' => $callbackLocation ?: '(none)',
+            ]);
+
+            throw new RuntimeException("Zoho OAuth token exchange failed: {$error} [{$diag}]");
+        }
+
+        if ($resolvedDc !== $creds['dc']) {
+            Setting::set('zoho_dc', $resolvedDc);
         }
 
         if (!empty($json['refresh_token'])) {
@@ -750,12 +864,28 @@ class ZohoBooksService
         return 'KL';
     }
 
-    private function decryptSecret(string $value): string
+    /**
+     * @return array{value: string, corrupted: bool}
+     */
+    private function decryptSecret(string $value): array
     {
         try {
-            return Crypt::decryptString($value);
+            return [
+                'value' => Crypt::decryptString($value),
+                'corrupted' => false,
+            ];
         } catch (Throwable) {
-            return $value;
+            if (str_starts_with(trim($value), 'eyJ')) {
+                return [
+                    'value' => '',
+                    'corrupted' => true,
+                ];
+            }
+
+            return [
+                'value' => $value,
+                'corrupted' => false,
+            ];
         }
     }
 }

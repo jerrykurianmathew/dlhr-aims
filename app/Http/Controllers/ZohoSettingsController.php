@@ -84,7 +84,12 @@ class ZohoSettingsController extends Controller
         }
 
         try {
-            $this->zohoBooksService->exchangeGrantCode($code, route('settings.zoho.callback'));
+            $this->zohoBooksService->exchangeGrantCode(
+                $code,
+                route('settings.zoho.callback'),
+                $request->query('accounts-server'),
+                $request->query('location')
+            );
             $meta = $this->zohoBooksService->fetchAndAutoMapMetadata();
             $message = sprintf(
                 'Connected to Zoho Books and fetched %d accounts and %d tax rules.',

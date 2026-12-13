@@ -269,23 +269,28 @@
                         <div style="font-family:'IBM Plex Mono',monospace; color:var(--text-main); margin-top:4px; word-break:break-all">{{ $zohoSettings['redirect_uri'] }}</div>
                     </div>
 
-                    <form action="{{ route('settings.zoho.save') }}" method="POST" style="display:flex; flex-direction:column; gap:16px">
+                    <form action="{{ route('settings.zoho.save') }}" method="POST" autocomplete="off" style="display:flex; flex-direction:column; gap:16px">
                         @csrf
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div style="display:flex; flex-direction:column; gap:6px">
                                 <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Client ID *</label>
-                                <input type="text" name="client_id" value="{{ old('client_id', $zohoSettings['client_id']) }}" required placeholder="1000.XXXX..." style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                                <input type="text" name="client_id" autocomplete="off" value="{{ old('client_id', $zohoSettings['client_id']) }}" required placeholder="1000.XXXX..." style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
                             </div>
                             <div style="display:flex; flex-direction:column; gap:6px">
                                 <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Client Secret {{ $zohoSettings['has_client_secret'] ? '(saved — leave blank to keep)' : '*' }}</label>
-                                <input type="password" name="client_secret" placeholder="{{ $zohoSettings['has_client_secret'] ? '••••••••••••••••' : 'Enter Zoho Client Secret' }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                                <input type="password" name="client_secret" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" placeholder="{{ $zohoSettings['has_client_secret'] ? '••••••••••••••••' : 'Enter Zoho Client Secret' }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                                @if(!empty($zohoSettings['secret_corrupted']))
+                                    <span style="font-size:11.5px; color:oklch(0.6 0.15 20)">Stored secret could not be decrypted — please re-enter and save it.</span>
+                                @elseif(!empty($zohoSettings['client_secret_preview']))
+                                    <span style="font-size:11.5px; color:var(--text-muted)">Saved: <code style="font-family:'IBM Plex Mono',monospace">{{ $zohoSettings['client_secret_preview'] }}</code></span>
+                                @endif
                             </div>
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div style="display:flex; flex-direction:column; gap:6px">
                                 <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Organization ID *</label>
-                                <input type="text" name="organization_id" value="{{ old('organization_id', $zohoSettings['organization_id']) }}" required placeholder="600XXXXXXXX" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                                <input type="text" name="organization_id" autocomplete="off" value="{{ old('organization_id', $zohoSettings['organization_id']) }}" required placeholder="600XXXXXXXX" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
                             </div>
                             <div style="display:flex; flex-direction:column; gap:6px">
                                 <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Zoho Data Center *</label>
@@ -314,7 +319,7 @@
                             <form action="{{ route('settings.zoho.grant-token') }}" method="POST" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap">
                                 @csrf
                                 <div style="flex:1; min-width:240px; display:flex; flex-direction:column; gap:6px">
-                                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Or Connect via Self-Client Grant Code (<code style="font-size:11px">ZohoBooks.fullaccess.all</code>)</label>
+                                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Or Connect via Self-Client Grant Code (<code style="font-size:11px">ZohoBooks.fullaccess.all</code>) — Self-Client only; for a Server-based Application use "Connect via Zoho OAuth" above</label>
                                     <input type="text" name="grant_code" required placeholder="1000.xxxxxxxxxxxxxxxxxxxx" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
                                 </div>
                                 <button type="submit" style="padding:8px 16px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:13px; font-weight:500; border-radius:2px; cursor:pointer">Exchange Grant Code</button>

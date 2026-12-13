@@ -36,6 +36,10 @@ class SettingController extends Controller
             'has_client_credentials' => $zohoBooksService->hasClientCredentials(),
             'client_id' => $creds['client_id'],
             'has_client_secret' => $creds['client_secret'] !== '',
+            'client_secret_preview' => $creds['client_secret'] !== ''
+                ? ($zohoBooksService->maskValue($creds['client_secret']) . ' (' . strlen($creds['client_secret']) . ' chars)')
+                : '',
+            'secret_corrupted' => (bool) ($creds['secret_corrupted'] ?? false),
             'organization_id' => $creds['organization_id'],
             'dc' => $creds['dc'],
             'auto_sync' => Setting::get('zoho_auto_sync', '1') === '1',
