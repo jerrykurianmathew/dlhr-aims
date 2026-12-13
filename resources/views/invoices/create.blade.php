@@ -202,6 +202,11 @@
                             <template x-for="id in appliedAdvanceIds" :key="id">
                                 <input type="hidden" name="applied_advance_ids[]" :value="id">
                             </template>
+
+                            <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px">
+                                <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Payment Date</label>
+                                <input type="date" name="payment_date" x-model="payment_date" @input="paymentDateManuallyEdited = true" @change="paymentDateManuallyEdited = true" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                            </div>
                             
                             <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:11px">
                                 <thead>
@@ -289,7 +294,9 @@
         function invoiceBuilder() {
             return {
                 clientMode: '{{ old('client_name') ? 'custom' : 'select' }}',
-                invoice_date: '{{ date('Y-m-d') }}',
+                invoice_date: '{{ old('invoice_date', date('Y-m-d')) }}',
+                payment_date: '{{ old('payment_date', old('invoice_date', date('Y-m-d'))) }}',
+                paymentDateManuallyEdited: {{ old('payment_date') && old('payment_date') !== old('invoice_date', date('Y-m-d')) ? 'true' : 'false' }},
                 applicableAdvances: [],
                 appliedAdvanceIds: [],
                 items: [
@@ -310,6 +317,11 @@
                 },
                 
                 init() {
+                    this.$watch('invoice_date', (value) => {
+                        if (!this.paymentDateManuallyEdited) {
+                            this.payment_date = value;
+                        }
+                    });
                     this.calculateTotals();
                 },
 

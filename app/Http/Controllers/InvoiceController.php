@@ -94,6 +94,7 @@ class InvoiceController extends Controller
             'items.*.discount_value' => 'nullable|numeric|min:0',
             'advance_paid' => 'nullable|numeric|min:0',
             'payment_amount' => 'nullable|numeric|min:0',
+            'payment_date' => 'nullable|date',
             'payment_method_id' => 'nullable|exists:accounts,id',
             'split_payment_amount' => 'nullable|numeric|min:0',
             'split_payment_method_id' => 'nullable|exists:accounts,id',
@@ -176,6 +177,9 @@ class InvoiceController extends Controller
                 'total_amount' => $totalAmount,
                 'balance_due' => $balanceDue,
                 'payment_amount' => $paymentAmount,
+                'payment_date' => ($paymentAmount > 0 || $splitPaymentAmount > 0)
+                    ? (!empty($validated['payment_date']) ? $validated['payment_date'] : $validated['invoice_date'])
+                    : null,
             ]);
 
             // Mark applied advances as consumed
@@ -244,6 +248,7 @@ class InvoiceController extends Controller
             'items.*.discount_value' => 'nullable|numeric|min:0',
             'advance_paid' => 'nullable|numeric|min:0',
             'payment_amount' => 'nullable|numeric|min:0',
+            'payment_date' => 'nullable|date',
             'payment_method_id' => 'nullable|exists:accounts,id',
             'split_payment_amount' => 'nullable|numeric|min:0',
             'split_payment_method_id' => 'nullable|exists:accounts,id',
@@ -327,6 +332,9 @@ class InvoiceController extends Controller
                 'total_amount' => $totalAmount,
                 'balance_due' => $balanceDue,
                 'payment_amount' => $paymentAmount,
+                'payment_date' => ($paymentAmount > 0 || $splitPaymentAmount > 0)
+                    ? (!empty($validated['payment_date']) ? $validated['payment_date'] : $validated['invoice_date'])
+                    : null,
             ]);
 
             // Reset previously applied advances for this invoice

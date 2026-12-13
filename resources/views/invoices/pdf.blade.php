@@ -271,13 +271,13 @@
 
         @if($invoice->split_payment_amount > 0)
         <tr>
-            <td style="color: #666;">Split Payment</td>
+            <td style="color: #666;">Split Payment @if($invoice->payment_date) on {{ \Carbon\Carbon::parse($invoice->payment_date)->format('d M Y') }} @endif</td>
             <td class="text-right">- {{ number_format($invoice->split_payment_amount, 2) }}</td>
         </tr>
         @endif
         @if($invoice->payment_amount > 0)
         <tr>
-            <td style="color: #666;">Payment</td>
+            <td style="color: #666;">Payment @if($invoice->payment_date) on {{ \Carbon\Carbon::parse($invoice->payment_date)->format('d M Y') }} @endif</td>
             <td class="text-right">- {{ number_format($invoice->payment_amount, 2) }}</td>
         </tr>
         @endif

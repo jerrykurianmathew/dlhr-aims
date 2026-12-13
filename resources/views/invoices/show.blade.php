@@ -175,7 +175,7 @@
                 @if($invoice->split_payment_amount > 0)
                 <tr class="noprint">
                     <td style="padding:6px 12px; color:var(--text-muted)">
-                        Split Payment @if($invoice->split_payment_method_id) ({{ \App\Models\Account::find($invoice->split_payment_method_id)->name ?? '' }}) @endif
+                        Split Payment @if($invoice->payment_date) on {{ \Carbon\Carbon::parse($invoice->payment_date)->format('d M Y') }} @endif @if($invoice->split_payment_method_id) ({{ \App\Models\Account::find($invoice->split_payment_method_id)->name ?? '' }}) @endif
                     </td>
                     <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">- ₹{{ number_format($invoice->split_payment_amount, 2) }}</td>
                 </tr>
@@ -183,7 +183,7 @@
                 @if($invoice->payment_amount > 0)
                 <tr class="noprint">
                     <td style="padding:6px 12px; color:var(--text-muted)">
-                        Payment @if($invoice->payment_method_id) ({{ \App\Models\Account::find($invoice->payment_method_id)->name ?? '' }}) @endif
+                        Payment @if($invoice->payment_date) on {{ \Carbon\Carbon::parse($invoice->payment_date)->format('d M Y') }} @endif @if($invoice->payment_method_id) ({{ \App\Models\Account::find($invoice->payment_method_id)->name ?? '' }}) @endif
                     </td>
                     <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">- ₹{{ number_format($invoice->payment_amount, 2) }}</td>
                 </tr>

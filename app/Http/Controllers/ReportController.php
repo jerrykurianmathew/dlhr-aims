@@ -109,7 +109,7 @@ class ReportController extends Controller
         $totalIncome = $actualRevenue + $gstLiability;
 
         // 2. Cash Collected from Invoices (Checkout + Subsequent Payments, excluding prior advances)
-        $checkoutCash = (float) Invoice::whereBetween('invoice_date', [$startDate, $endDate])
+        $checkoutCash = (float) Invoice::whereRaw('COALESCE(payment_date, invoice_date) BETWEEN ? AND ?', [$startDate, $endDate])
             ->selectRaw('COALESCE(SUM(COALESCE(payment_amount, 0) + COALESCE(split_payment_amount, 0)), 0) as cash')
             ->value('cash');
 
@@ -246,11 +246,11 @@ class ReportController extends Controller
             ->whereIn('payment_method_id', $cashAccountIds)
             ->sum('amount');
 
-        $cashPrimaryInvoice = (float) Invoice::whereBetween('invoice_date', [$startDate, $endDate])
+        $cashPrimaryInvoice = (float) Invoice::whereRaw('COALESCE(payment_date, invoice_date) BETWEEN ? AND ?', [$startDate, $endDate])
             ->whereIn('payment_method_id', $cashAccountIds)
             ->sum('payment_amount');
 
-        $cashSplitInvoice = (float) Invoice::whereBetween('invoice_date', [$startDate, $endDate])
+        $cashSplitInvoice = (float) Invoice::whereRaw('COALESCE(payment_date, invoice_date) BETWEEN ? AND ?', [$startDate, $endDate])
             ->whereIn('split_payment_method_id', $cashAccountIds)
             ->sum('split_payment_amount');
 
