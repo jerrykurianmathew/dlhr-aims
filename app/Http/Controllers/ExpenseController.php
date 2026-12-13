@@ -5,10 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Account;
+use App\Services\ExpenseService;
 use Illuminate\Http\Request;
 
 class ExpenseController extends Controller
 {
+    public function __construct(
+        protected ExpenseService $expenseService,
+    ) {}
     public function index(Request $request)
     {
         $sort = $request->query('sort', 'date');
@@ -102,7 +106,7 @@ class ExpenseController extends Controller
             $validated['receipt_image'] = $request->file('receipt_image')->store('receipts', 'public');
         }
 
-        Expense::create($validated);
+        $this->expenseService->createExpense($validated, $request->user());
 
         return redirect()->route('expenses.index')->with('success', 'Expense recorded successfully.');
     }

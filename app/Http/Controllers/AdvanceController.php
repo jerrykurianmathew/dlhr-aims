@@ -5,10 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Advance;
 use App\Models\Room;
 use App\Models\Account;
+use App\Services\AdvanceService;
 use Illuminate\Http\Request;
 
 class AdvanceController extends Controller
 {
+    public function __construct(
+        protected AdvanceService $advanceService,
+    ) {}
     public function index(Request $request)
     {
         $sort = $request->query('sort', 'date');
@@ -55,8 +59,7 @@ class AdvanceController extends Controller
             'payment_method_id' => 'nullable|exists:accounts,id',
         ]);
 
-        $advance = Advance::create(collect($validated)->except('room_ids')->toArray());
-        $advance->rooms()->sync($request->room_ids);
+        $this->advanceService->createAdvance($validated);
 
         return redirect()->route('advances.index')->with('success', 'Advance recorded successfully.');
     }

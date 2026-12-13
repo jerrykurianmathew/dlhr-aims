@@ -8,11 +8,15 @@ use App\Models\Client;
 use App\Models\Room;
 use App\Models\GstRate;
 use App\Models\Account;
+use App\Services\InvoiceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class InvoiceController extends Controller
 {
+    public function __construct(
+        protected InvoiceService $invoiceService,
+    ) {}
     public function index(Request $request)
     {
         $sort = $request->query('sort', 'invoice_date');
@@ -68,9 +72,7 @@ class InvoiceController extends Controller
             });
         
         // Generate a new invoice number (simple implementation)
-        $latestInvoice = Invoice::latest('id')->first();
-        $nextId = $latestInvoice ? $latestInvoice->id + 1 : 1;
-        $invoiceNumber = 'INV-' . date('ym') . '-' . str_pad($nextId, 4, '0', STR_PAD_LEFT);
+        $invoiceNumber = $this->invoiceService->generateNextInvoiceNumber();
 
         return view('invoices.create', compact('clients', 'rooms', 'gstRates', 'accounts', 'invoiceNumber', 'unconsumedAdvances'));
     }
@@ -103,94 +105,7 @@ class InvoiceController extends Controller
             'applied_advance_ids.*' => 'exists:advances,id',
         ]);
 
-        DB::transaction(function () use ($validated, $request) {
-            $invoice = Invoice::create([
-                'invoice_number' => $validated['invoice_number'],
-                'invoice_date' => $validated['invoice_date'],
-                'check_in_date' => $validated['check_in_date'] ?? null,
-                'check_out_date' => $validated['check_out_date'] ?? null,
-                'client_id' => !empty($validated['client_id']) ? $validated['client_id'] : null,
-                'client_name' => !empty($validated['client_id']) ? null : ($validated['client_name'] ?? null),
-                'customer_notes' => $validated['customer_notes'],
-                'advance_paid' => (float) ($validated['advance_paid'] ?? 0),
-                'payment_method_id' => $validated['payment_method_id'],
-                'split_payment_amount' => !empty($validated['split_payment_amount']) ? (float)$validated['split_payment_amount'] : null,
-                'split_payment_method_id' => $validated['split_payment_method_id'] ?? null,
-                'adjustment' => (float) ($validated['adjustment'] ?? 0),
-            ]);
-
-            $totalTaxable = 0;
-            $totalGst = 0;
-
-            foreach ($validated['items'] as $itemData) {
-                $baseAmount = $itemData['nights'] * $itemData['base_rate'];
-                $discountAmount = 0;
-                
-                if (!empty($itemData['discount_type']) && !empty($itemData['discount_value'])) {
-                    if ($itemData['discount_type'] == 'percentage') {
-                        $discountAmount = $baseAmount * ($itemData['discount_value'] / 100);
-                    } else {
-                        $discountAmount = $itemData['discount_value'];
-                    }
-                }
-
-                $taxableAmount = $baseAmount - $discountAmount;
-                $gstRate = GstRate::find($itemData['gst_rate_id']);
-                $gstPercentage = $gstRate ? $gstRate->rate_percentage : 0;
-                
-                $gstAmount = $taxableAmount * ($gstPercentage / 100);
-                $cgst = $gstAmount / 2;
-                $sgst = $gstAmount / 2;
-                $totalItemAmount = $taxableAmount + $gstAmount;
-
-                $totalTaxable += $taxableAmount;
-                $totalGst += $gstAmount;
-
-                InvoiceItem::create([
-                    'invoice_id' => $invoice->id,
-                    'room_id' => $itemData['room_id'],
-                    'nights' => $itemData['nights'],
-                    'base_rate' => $itemData['base_rate'],
-                    'gst_rate_id' => $itemData['gst_rate_id'],
-                    'discount_type' => $itemData['discount_type'] ?? null,
-                    'discount_value' => $itemData['discount_value'] ?? null,
-                    'amount' => $taxableAmount,
-                    'cgst' => $cgst,
-                    'sgst' => $sgst,
-                    'total' => $totalItemAmount,
-                ]);
-
-                // Optional: Update room status
-                // Room::where('id', $itemData['room_id'])->update(['status' => 'occupied']);
-            }
-
-            $adjustment = (float) ($validated['adjustment'] ?? 0);
-            $totalAmount = $totalTaxable + $totalGst + $adjustment;
-            
-            $paymentAmount = (float)($validated['payment_amount'] ?? 0);
-            $splitPaymentAmount = (float)($validated['split_payment_amount'] ?? 0);
-            $balanceDue = max(0, $totalAmount - (float)($validated['advance_paid'] ?? 0) - $paymentAmount - $splitPaymentAmount);
-
-            $invoice->update([
-                'taxable_amount' => $totalTaxable,
-                'gst_amount' => $totalGst,
-                'total_amount' => $totalAmount,
-                'balance_due' => $balanceDue,
-                'payment_amount' => $paymentAmount,
-                'payment_date' => ($paymentAmount > 0 || $splitPaymentAmount > 0)
-                    ? (!empty($validated['payment_date']) ? $validated['payment_date'] : $validated['invoice_date'])
-                    : null,
-            ]);
-
-            // Mark applied advances as consumed
-            if (!empty($validated['applied_advance_ids'])) {
-                \App\Models\Advance::whereIn('id', $validated['applied_advance_ids'])
-                    ->update([
-                        'is_consumed' => true,
-                        'invoice_id' => $invoice->id
-                    ]);
-            }
-        });
+        $this->invoiceService->createInvoice($validated);
 
         return redirect()->route('invoices.index')->with('success', 'Invoice created successfully.');
     }

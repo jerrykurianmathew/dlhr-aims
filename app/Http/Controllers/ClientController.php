@@ -3,10 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Services\ClientService;
 use Illuminate\Http\Request;
 
 class ClientController extends Controller
 {
+    public function __construct(
+        protected ClientService $clientService,
+    ) {}
     public function index(Request $request)
     {
         $sort = $request->query('sort', 'name');
@@ -52,7 +56,7 @@ class ClientController extends Controller
             'company_name' => 'nullable|string|max:255',
         ]);
 
-        Client::create($validated);
+        $this->clientService->createClient($validated);
 
         return redirect()->route('clients.index')->with('success', 'Client created successfully.');
     }

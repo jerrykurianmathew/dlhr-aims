@@ -4,12 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use App\Services\InvoiceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class InvoicePaymentController extends Controller
 {
+    public function __construct(
+        protected InvoiceService $invoiceService,
+    ) {}
+
     public function store(Request $request, Invoice $invoice)
     {
         $validated = $request->validate([
@@ -19,14 +24,7 @@ class InvoicePaymentController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        DB::transaction(function () use ($validated, $invoice) {
-            $payment = $invoice->payments()->create($validated);
-            
-            // Deduct from balance_due
-            $invoice->update([
-                'balance_due' => max(0, $invoice->balance_due - $payment->amount)
-            ]);
-        });
+        $this->invoiceService->addPayment($invoice, $validated);
 
         return back()->with('success', 'Payment added successfully.');
     }

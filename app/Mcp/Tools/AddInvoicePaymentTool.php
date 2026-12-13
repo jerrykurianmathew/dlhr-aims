@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Mcp\Tools;
+
+use App\Models\Invoice;
+use App\Services\InvoiceService;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
+use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
+
+#[IsDestructive(false)]
+#[IsOpenWorld(false)]
+class AddInvoicePaymentTool extends AimsTool
+{
+    protected string $name = 'add_invoice_payment';
+
+    protected string $title = 'Add Invoice Payment';
+
+    protected string $description = 'Record a subsequent payment against an existing invoice (looked up by invoice_id or invoice_number) and update its remaining balance_due.';
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'invoice_id' => $schema->integer()->min(1)->description('Database ID of the invoice (provide either invoice_id or invoice_number).'),
+            'invoice_number' => $schema->string()->max(100)->description('Invoice number such as INV-2612-0001 (provide either invoice_id or invoice_number).'),
+            'amount' => $schema->number()->min(0.01)->description('Payment amount in INR (minimum 0.01).')->required(),
+            'payment_date' => $schema->string()->description('Payment date in YYYY-MM-DD format (defaults to today).'),
+            'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID from get_reference_data.'),
+            'notes' => $schema->string()->max(1000)->description('Optional payment reference or notes (e.g. UTR, cheque number).'),
+        ];
+    }
+
+    public function handle(Request $request, InvoiceService $invoiceService): Response
+    {
+        $user = $this->requireWritableUser($request);
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (empty($request->get('payment_date'))) {
+            $request->merge(['payment_date' => date('Y-m-d')]);
+        }
+
+        $validated = $request->validate([
+            'invoice_id' => ['nullable', 'integer', 'min:1', 'required_without:invoice_number'],
+            'invoice_number' => ['nullable', 'string', 'max:100', 'required_without:invoice_id'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'payment_date' => ['required', 'date_format:Y-m-d'],
+            'payment_method_id' => ['nullable', 'integer', 'exists:accounts,id'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $invoice = !empty($validated['invoice_id'])
+            ? Invoice::find($validated['invoice_id'])
+            : Invoice::where('invoice_number', $validated['invoice_number'])->first();
+
+        if (!$invoice) {
+            return Response::error('Invoice not found.');
+        }
+
+        $payment = $invoiceService->addPayment($invoice, $validated);
+        $invoice->refresh();
+
+        return $this->jsonResponse([
+            'message' => "Payment of ₹" . number_format((float) $payment->amount, 2) . " recorded against {$invoice->invoice_number}.",
+            'payment' => [
+                'id' => $payment->id,
+                'invoice_id' => $invoice->id,
+                'invoice_number' => $invoice->invoice_number,
+                'amount' => round((float) $payment->amount, 2),
+                'payment_date' => $payment->payment_date,
+                'payment_method_id' => $payment->payment_method_id,
+                'payment_method' => $payment->account?->name,
+                'notes' => $payment->notes,
+                'receipt_url' => route('invoices.payments.receipt', [$invoice, $payment]),
+            ],
+            'updated_balance_due' => round((float) $invoice->balance_due, 2),
+        ]);
+    }
+}

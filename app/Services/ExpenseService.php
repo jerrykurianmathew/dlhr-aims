@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+use InvalidArgumentException;
+
+class ExpenseService
+{
+    /**
+     * Create an operational expense or owner drawing while enforcing role and UTR rules.
+     *
+     * @throws AuthorizationException
+     * @throws InvalidArgumentException
+     */
+    public function createExpense(array $data, User $actor): Expense
+    {
+        $category = ExpenseCategory::findOrFail($data['expense_category_id']);
+        $isDrawing = !$category->is_operational;
+
+        if ($isDrawing && !$actor->isAdmin()) {
+            throw new AuthorizationException('Unauthorized to record non-operational expenses.');
+        }
+
+        if ($isDrawing && trim((string) ($data['utr_number'] ?? '')) === '') {
+            throw new InvalidArgumentException('Bank UTR / Reference Number is mandatory for Owner Drawings / Personal Withdrawals.');
+        }
+
+        $expense = Expense::create([
+            'date' => $data['date'],
+            'expense_category_id' => $category->id,
+            'amount' => (float) $data['amount'],
+            'payment_method_id' => $data['payment_method_id'] ?? null,
+            'utr_number' => $data['utr_number'] ?? null,
+            'notes' => $data['notes'] ?? null,
+            'receipt_image' => $data['receipt_image'] ?? null,
+        ]);
+
+        return $expense->load(['category', 'paymentMethod']);
+    }
+}
