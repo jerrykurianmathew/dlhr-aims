@@ -984,6 +984,14 @@ class ZohoBooksService
                 // Save zoho_invoice_id immediately so a later payment failure never causes duplicate invoices on retry.
                 $invoice->update(['zoho_invoice_id' => $zohoInvoiceId]);
 
+                // Reconcile tiny GST/line-item rounding drift (₹0.01–₹1.00) while invoice is still Draft.
+                $this->reconcileDraftRoundingDifference(
+                    $invoice,
+                    $zohoInvoiceId,
+                    is_array($created['invoice'] ?? null) ? $created['invoice'] : [],
+                    $payload
+                );
+
                 // Mark invoice as Sent so Zoho opens it for payments / receivables.
                 $this->request('POST', "invoices/{$zohoInvoiceId}/status/sent");
                 $didSyncWork = true;
@@ -1079,6 +1087,97 @@ class ZohoBooksService
             );
 
             throw $e;
+        }
+    }
+
+    /**
+     * Adjust small Zoho draft GST/line-item rounding drift (₹0.01–₹1.00) so Zoho total matches AIMS to the paisa.
+     */
+    protected function reconcileDraftRoundingDifference(
+        Invoice $invoice,
+        string $zohoInvoiceId,
+        array $createdInvoice,
+        array $originalPayload,
+    ): void {
+        if (!isset($createdInvoice['total']) || !is_numeric($createdInvoice['total'])) {
+            return;
+        }
+
+        $zohoTotal = round((float) $createdInvoice['total'], 2);
+        $aimsTotal = round((float) $invoice->total_amount, 2);
+        $roundingDiff = round($aimsTotal - $zohoTotal, 2);
+
+        if (abs($roundingDiff) < 0.01 || abs($roundingDiff) > 1.00) {
+            return;
+        }
+
+        $baseAdjustment = isset($createdInvoice['adjustment']) && is_numeric($createdInvoice['adjustment'])
+            ? (float) $createdInvoice['adjustment']
+            : round((float) ($invoice->adjustment ?? 0), 2);
+        $newAdjustment = round($baseAdjustment + $roundingDiff, 2);
+
+        $updatePayload = $originalPayload;
+        unset($updatePayload['invoice_number'], $updatePayload['ignore_auto_number_generation']);
+
+        $createdLineItems = array_values($createdInvoice['line_items'] ?? []);
+        if ($createdLineItems !== [] && !empty($updatePayload['line_items'])) {
+            foreach ($updatePayload['line_items'] as $idx => $line) {
+                $zohoLineId = $createdLineItems[$idx]['line_item_id'] ?? null;
+                if (!empty($zohoLineId)) {
+                    $updatePayload['line_items'][$idx]['line_item_id'] = (string) $zohoLineId;
+                }
+            }
+        }
+
+        $updatePayload['adjustment'] = $newAdjustment;
+        $updatePayload['adjustment_description'] = abs($baseAdjustment) > 0.0001
+            ? 'Adjustment'
+            : 'Rounding Adjustment';
+
+        try {
+            $this->request('PUT', "invoices/{$zohoInvoiceId}", [], $updatePayload);
+
+            EventLog::record(
+                'zoho',
+                'info',
+                'zoho.invoice.rounding_adjusted',
+                sprintf(
+                    'Adjusted rounding diff of ₹%s on draft invoice %s (Zoho %s: ₹%s -> ₹%s).',
+                    number_format($roundingDiff, 2),
+                    $invoice->invoice_number,
+                    $zohoInvoiceId,
+                    number_format($zohoTotal, 2),
+                    number_format($aimsTotal, 2)
+                ),
+                'invoice',
+                $invoice->id,
+                $invoice->invoice_number,
+                [
+                    'zoho_invoice_id' => $zohoInvoiceId,
+                    'zoho_total_before' => $zohoTotal,
+                    'aims_total' => $aimsTotal,
+                    'rounding_diff' => $roundingDiff,
+                    'new_adjustment' => $newAdjustment,
+                ]
+            );
+        } catch (Throwable $e) {
+            Log::warning("Zoho Books rounding adjustment failed for invoice {$invoice->invoice_number}: {$e->getMessage()}");
+
+            EventLog::record(
+                'zoho',
+                'warning',
+                'zoho.invoice.rounding_failed',
+                "Could not adjust rounding diff ({$roundingDiff}) for {$invoice->invoice_number}: {$e->getMessage()}",
+                'invoice',
+                $invoice->id,
+                $invoice->invoice_number,
+                [
+                    'zoho_invoice_id' => $zohoInvoiceId,
+                    'zoho_total_before' => $zohoTotal,
+                    'aims_total' => $aimsTotal,
+                    'rounding_diff' => $roundingDiff,
+                ]
+            );
         }
     }
 
