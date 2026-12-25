@@ -70,12 +70,18 @@ class ListUnconsumedAdvancesTool extends AimsTool
             'count' => $advances->count(),
             'advances' => $advances->map(fn (Advance $adv) => [
                 'id' => $adv->id,
+                'receipt_number' => $adv->receipt_number,
+                'client_id' => $adv->client_id,
                 'customer_name' => $adv->customer_name,
                 'amount' => round((float) $adv->amount, 2),
+                'gst_rate_id' => $adv->gst_rate_id,
+                'taxable_amount' => $adv->taxable_amount !== null ? round((float) $adv->taxable_amount, 2) : null,
+                'gst_amount' => $adv->gst_amount !== null ? round((float) $adv->gst_amount, 2) : null,
                 'date' => $adv->date,
                 'booking_date' => $adv->booking_date,
                 'payment_method_id' => $adv->payment_method_id,
                 'payment_method' => $adv->paymentMethod?->name,
+                'zoho_payment_id' => $adv->zoho_payment_id,
                 'rooms' => $adv->rooms->map(fn ($r) => [
                     'id' => $r->id,
                     'room_number' => $r->room_number,

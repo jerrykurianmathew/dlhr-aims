@@ -192,8 +192,8 @@
                                     <label style="display:flex; align-items:flex-start; gap:8px; font-size:13px; cursor:pointer;">
                                         <input type="checkbox" :value="adv.id" x-model="appliedAdvanceIds" @change="fetchAdvances(); calculateTotals()" style="margin-top:2px;">
                                         <div>
-                                            <div style="font-weight:500; color:var(--text-main)">₹<span x-text="formatMoney(adv.amount)"></span> - <span x-text="adv.customer_name"></span></div>
-                                            <div style="font-size:11px; color:var(--text-muted)">Paid on: <span x-text="adv.date"></span> <span x-show="adv.booking_date">| Booking Date: <span x-text="adv.booking_date"></span></span></div>
+                                            <div style="font-weight:500; color:var(--text-main)">₹<span x-text="formatMoney(adv.amount)"></span> - <span x-text="adv.customer_name"></span> <span x-show="adv.receipt_number" style="font-family:'IBM Plex Mono',monospace; font-size:10.5px; color:var(--accent)" x-text="'(' + adv.receipt_number + ')'"></span></div>
+                                            <div style="font-size:11px; color:var(--text-muted)">Paid on: <span x-text="adv.date"></span> <span x-show="adv.booking_date">| Booking: <span x-text="adv.booking_date"></span></span> <span x-show="parseFloat(adv.gst_amount || 0) > 0">| incl. ₹<span x-text="formatMoney(adv.gst_amount)"></span> GST</span></div>
                                         </div>
                                     </label>
                                 </template>

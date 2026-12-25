@@ -18,7 +18,8 @@
                     $zohoHasUnsyncedInitial = ((float) ($invoice->payment_amount ?? 0) > 0 && empty($invoice->zoho_payment_id));
                     $zohoHasUnsyncedSplit = ((float) ($invoice->split_payment_amount ?? 0) > 0 && empty($invoice->zoho_split_payment_id));
                     $zohoHasUnsyncedSub = $invoice->payments->contains(fn ($p) => (float) $p->amount > 0 && empty($p->zoho_payment_id));
-                    $zohoNeedsSync = empty($invoice->zoho_invoice_id) || !empty($invoice->zoho_sync_error) || $zohoHasUnsyncedInitial || $zohoHasUnsyncedSplit || $zohoHasUnsyncedSub;
+                    $zohoHasUnappliedAdvance = $invoice->advances->contains(fn ($a) => (float) $a->amount > 0 && empty($a->zoho_applied_at));
+                    $zohoNeedsSync = empty($invoice->zoho_invoice_id) || !empty($invoice->zoho_sync_error) || $zohoHasUnsyncedInitial || $zohoHasUnsyncedSplit || $zohoHasUnsyncedSub || $zohoHasUnappliedAdvance;
                     $zohoBtnLabel = !empty($invoice->zoho_sync_error)
                         ? 'Retry Zoho Sync'
                         : (empty($invoice->zoho_invoice_id)
@@ -194,7 +195,14 @@
                 </tr>
                 @if($invoice->advance_paid > 0)
                 <tr>
-                    <td style="padding:6px 12px; color:var(--text-muted)">Advance / Amount Paid</td>
+                    <td style="padding:6px 12px; color:var(--text-muted)">
+                        Less: Advance Received
+                        @if($invoice->advances->isNotEmpty())
+                            <div style="font-size:11px; opacity:0.8">
+                                {{ $invoice->advances->map(fn ($adv) => ($adv->receipt_number ?: 'ADV-' . $adv->id) . ' · ' . \Carbon\Carbon::parse($adv->date)->format('d M Y'))->implode(', ') }}
+                            </div>
+                        @endif
+                    </td>
                     <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">- ₹{{ number_format($invoice->advance_paid, 2) }}</td>
                 </tr>
                 @endif
@@ -258,6 +266,49 @@
                 <button onclick="document.getElementById('addPaymentModal').style.display='flex'" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Add Payment</button>
             @endif
         </div>
+
+        @if($invoice->advances->count() > 0)
+        <div style="margin-bottom:24px">
+            <h3 style="margin:0 0 10px 0; font-size:13px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted)">Applied Booking Advances (Receipt Vouchers)</h3>
+            <table style="width:100%; border-collapse:collapse; font-size:13.5px">
+                <thead>
+                    <tr style="border-bottom:1px solid var(--border-color)">
+                        <th style="padding:8px 12px; text-align:left; font-weight:600">Voucher & Date</th>
+                        <th style="padding:8px 12px; text-align:left; font-weight:600">Method</th>
+                        <th style="padding:8px 12px; text-align:left; font-weight:600">Zoho</th>
+                        <th style="padding:8px 12px; text-align:right; font-weight:600">Amount</th>
+                        <th style="padding:8px 12px; text-align:right; font-weight:600">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($invoice->advances as $adv)
+                    <tr style="border-bottom:1px solid var(--border-color)">
+                        <td style="padding:10px 12px">
+                            <span style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--accent)">{{ $adv->receipt_number ?: 'ADV-' . $adv->id }}</span>
+                            <div style="font-size:12px; color:var(--text-muted)">{{ \Carbon\Carbon::parse($adv->date)->format('d M Y') }}@if($adv->gst_amount > 0) · incl. ₹{{ number_format($adv->gst_amount, 2) }} GST@endif</div>
+                        </td>
+                        <td style="padding:10px 12px">{{ $adv->paymentMethod->name ?? 'N/A' }}</td>
+                        <td style="padding:10px 12px">
+                            @if(!empty($adv->zoho_applied_at))
+                                <span style="padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; background:oklch(0.92 0.06 155); color:oklch(0.38 0.12 155)">Applied</span>
+                            @elseif(!empty($adv->zoho_payment_id))
+                                <span style="padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; background:oklch(0.93 0.04 230); color:oklch(0.4 0.12 240)">Synced</span>
+                            @elseif(!empty($adv->zoho_sync_error))
+                                <span title="{{ $adv->zoho_sync_error }}" style="padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20)">Failed</span>
+                            @else
+                                <span style="font-size:12px; color:var(--text-muted)">Pending</span>
+                            @endif
+                        </td>
+                        <td style="padding:10px 12px; text-align:right; font-variant-numeric:tabular-nums; font-weight:500">₹{{ number_format($adv->amount, 2) }}</td>
+                        <td style="padding:10px 12px; text-align:right">
+                            <a href="{{ route('advances.receipt', $adv) }}" style="color:var(--text-main); text-decoration:none; font-size:12px">Voucher PDF</a>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        @endif
 
         @if($invoice->payments->count() > 0)
         <table style="width:100%; border-collapse:collapse; font-size:13.5px">

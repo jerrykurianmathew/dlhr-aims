@@ -26,6 +26,16 @@ class Advance extends Model
         return $this->belongsTo(Invoice::class);
     }
 
+    public function client()
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    public function gstRate()
+    {
+        return $this->belongsTo(GstRate::class);
+    }
+
     public function paymentMethod()
     {
         return $this->belongsTo(Account::class, 'payment_method_id');

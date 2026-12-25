@@ -94,10 +94,22 @@ class ReportService
             ->selectRaw('COALESCE(SUM(taxable_amount + COALESCE(adjustment, 0)), 0) as revenue')
             ->value('revenue');
 
-        $gstLiability = (float) Invoice::whereBetween('invoice_date', [$rangeStart, $rangeEnd])
+        $invoiceGstLiability = (float) Invoice::whereBetween('invoice_date', [$rangeStart, $rangeEnd])
             ->sum('gst_amount');
 
-        $totalIncome = $actualRevenue + $gstLiability;
+        $advanceGstReceived = (float) Advance::whereBetween('date', [$rangeStart, $rangeEnd])
+            ->sum('gst_amount');
+
+        $advanceGstAdjusted = (float) Advance::whereNotNull('invoice_id')
+            ->whereHas('invoice', function ($query) use ($rangeStart, $rangeEnd) {
+                $query->whereBetween('invoice_date', [$rangeStart, $rangeEnd]);
+            })
+            ->sum('gst_amount');
+
+        // Net GST Liability for the period (aligns with GSTR-1 Table 11A advances received - Table 11B adjusted)
+        $gstLiability = max(0.0, $invoiceGstLiability + $advanceGstReceived - $advanceGstAdjusted);
+
+        $totalIncome = $actualRevenue + $invoiceGstLiability;
 
         // 2. Cash Collected from Invoices (Checkout + Subsequent Payments, excluding prior advances)
         $checkoutCash = (float) Invoice::whereRaw('COALESCE(payment_date, invoice_date) BETWEEN ? AND ?', [$rangeStart, $rangeEnd])
@@ -217,7 +229,7 @@ class ReportService
             ->values();
 
         return array_merge($periodData, compact(
-            'invoiceCount', 'actualRevenue', 'gstLiability', 'totalIncome',
+            'invoiceCount', 'actualRevenue', 'gstLiability', 'invoiceGstLiability', 'advanceGstReceived', 'advanceGstAdjusted', 'totalIncome',
             'invoiceCashCollected', 'totalAdvances', 'totalExpenses', 'totalDrawings',
             'netIncome', 'trueCashFlow',
             'totalGrossReceipts', 'digitalReceipts', 'cashReceipts', 'cashReceiptPercentage',

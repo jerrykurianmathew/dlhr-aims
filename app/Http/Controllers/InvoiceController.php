@@ -8,6 +8,7 @@ use App\Models\Client;
 use App\Models\Room;
 use App\Models\GstRate;
 use App\Models\Account;
+use App\Models\EventLog;
 use App\Services\InvoiceService;
 use App\Services\ZohoBooksService;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class InvoiceController extends Controller
         $sort = $request->query('sort', 'invoice_date');
         $direction = strtolower($request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
 
-        $query = Invoice::with('client');
+        $query = Invoice::with(['client', 'advances:id,invoice_id,zoho_applied_at,zoho_payment_id,zoho_sync_error']);
 
         switch ($sort) {
             case 'invoice_number':
@@ -66,7 +67,11 @@ class InvoiceController extends Controller
             ->map(function ($adv) {
                 return [
                     'id' => $adv->id,
+                    'receipt_number' => $adv->receipt_number,
                     'amount' => $adv->amount,
+                    'taxable_amount' => $adv->taxable_amount,
+                    'gst_amount' => $adv->gst_amount,
+                    'client_id' => $adv->client_id,
                     'booking_date' => $adv->booking_date,
                     'room_ids' => $adv->rooms->pluck('id')->toArray(),
                     'customer_name' => $adv->customer_name,
@@ -115,7 +120,7 @@ class InvoiceController extends Controller
 
     public function show(Invoice $invoice)
     {
-        $invoice->load(['client', 'items.room', 'items.gstRate', 'payments.account']);
+        $invoice->load(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances.gstRate', 'advances.paymentMethod']);
         return view('invoices.show', compact('invoice'));
     }
 
@@ -136,7 +141,11 @@ class InvoiceController extends Controller
             ->map(function ($adv) use ($invoice) {
                 return [
                     'id' => $adv->id,
+                    'receipt_number' => $adv->receipt_number,
                     'amount' => $adv->amount,
+                    'taxable_amount' => $adv->taxable_amount,
+                    'gst_amount' => $adv->gst_amount,
+                    'client_id' => $adv->client_id,
                     'booking_date' => $adv->booking_date,
                     'room_ids' => $adv->rooms->pluck('id')->toArray(),
                     'customer_name' => $adv->customer_name,
@@ -255,6 +264,28 @@ class InvoiceController extends Controller
                     : null,
             ]);
 
+            // Track any already-synced Zoho advances removed from this invoice for audit visibility
+            $newAdvanceIds = array_map('intval', $validated['applied_advance_ids'] ?? []);
+            $previouslyApplied = \App\Models\Advance::where('invoice_id', $invoice->id)->get();
+            foreach ($previouslyApplied as $prevAdv) {
+                if (!empty($prevAdv->zoho_applied_at) && !in_array((int) $prevAdv->id, $newAdvanceIds, true)) {
+                    EventLog::record(
+                        'zoho',
+                        'warning',
+                        'zoho.advance.unlinked_after_apply',
+                        sprintf(
+                            'Advance %s was unlinked from invoice %s after already being applied in Zoho Books. Verify Zoho manually.',
+                            $prevAdv->receipt_number ?: "#{$prevAdv->id}",
+                            $invoice->invoice_number
+                        ),
+                        'invoice',
+                        $invoice->id,
+                        $invoice->invoice_number,
+                        ['advance_id' => $prevAdv->id, 'zoho_payment_id' => $prevAdv->zoho_payment_id]
+                    );
+                }
+            }
+
             // Reset previously applied advances for this invoice
             \App\Models\Advance::where('invoice_id', $invoice->id)
                 ->update([
@@ -263,8 +294,8 @@ class InvoiceController extends Controller
                 ]);
 
             // Mark newly applied advances as consumed
-            if (!empty($validated['applied_advance_ids'])) {
-                \App\Models\Advance::whereIn('id', $validated['applied_advance_ids'])
+            if (!empty($newAdvanceIds)) {
+                \App\Models\Advance::whereIn('id', $newAdvanceIds)
                     ->update([
                         'is_consumed' => true,
                         'invoice_id' => $invoice->id
@@ -283,7 +314,7 @@ class InvoiceController extends Controller
 
     public function download(Invoice $invoice)
     {
-        $invoice->load(['client', 'items.room', 'items.gstRate', 'payments.account']);
+        $invoice->load(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances.gstRate', 'advances.paymentMethod']);
         
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.pdf', compact('invoice'));
         

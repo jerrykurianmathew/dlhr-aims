@@ -36,8 +36,14 @@
                             @endif
                             <td style="padding:12px 16px; font-weight:500; font-family:'IBM Plex Mono',monospace; color:var(--accent)">
                                 <a href="{{ route('invoices.show', $invoice) }}" style="text-decoration:none">{{ $invoice->invoice_number }}</a>
-                                @if($invoice->zoho_sync_error)
-                                    <span title="{{ $invoice->zoho_sync_error }}" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.95 0.05 20); color:oklch(0.55 0.15 20)">Zoho !</span>
+                                @php
+                                    $hasUnappliedAdv = $invoice->advances->contains(fn ($a) => empty($a->zoho_applied_at));
+                                    $hasAdvError = $invoice->advances->contains(fn ($a) => !empty($a->zoho_sync_error));
+                                @endphp
+                                @if($invoice->zoho_sync_error || $hasAdvError)
+                                    <span title="{{ $invoice->zoho_sync_error ?: 'Advance sync error' }}" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.95 0.05 20); color:oklch(0.55 0.15 20)">Zoho !</span>
+                                @elseif($invoice->zoho_invoice_id && $hasUnappliedAdv)
+                                    <span title="Advance credit not yet applied in Zoho Books" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.95 0.06 80); color:oklch(0.45 0.12 60)">Zoho ⏳</span>
                                 @elseif($invoice->zoho_invoice_id)
                                     <span title="Synced to Zoho Books (ID: {{ $invoice->zoho_invoice_id }})" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.92 0.06 155); color:var(--accent)">Zoho ✓</span>
                                 @endif

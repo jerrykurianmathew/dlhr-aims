@@ -24,8 +24,11 @@ class CreateAdvanceTool extends AimsTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'customer_name' => $schema->string()->max(255)->description('Guest or customer name paying the advance.')->required(),
-            'amount' => $schema->number()->min(0.01)->description('Advance amount in INR (minimum 0.01).')->required(),
+            'customer_name' => $schema->string()->max(255)->description('Guest or customer name paying the advance (optional if client_id is provided).'),
+            'client_id' => $schema->integer()->min(1)->description('Optional registered Client ID (use for B2B GST bookings so the advance matches the checkout invoice contact in Zoho Books).'),
+            'amount' => $schema->number()->min(0.01)->description('Total advance amount received in INR, inclusive of GST (minimum 0.01).')->required(),
+            'gst_rate_id' => $schema->integer()->min(1)->description('Optional GST rate ID applied to the receipt voucher (or use gst_percentage).'),
+            'gst_percentage' => $schema->number()->min(0)->max(100)->description('Optional GST percentage applied to the receipt voucher, e.g. 5 or 12 (used when gst_rate_id is omitted).'),
             'room_ids' => $schema->array()
                 ->items($schema->integer()->min(1))
                 ->min(1)
@@ -53,8 +56,11 @@ class CreateAdvanceTool extends AimsTool
         }
 
         $validated = $request->validate([
-            'customer_name' => ['required', 'string', 'max:255'],
+            'customer_name' => ['nullable', 'string', 'max:255', 'required_without:client_id'],
+            'client_id' => ['nullable', 'integer', 'exists:clients,id'],
             'amount' => ['required', 'numeric', 'min:0.01'],
+            'gst_rate_id' => ['nullable', 'integer', 'exists:gst_rates,id'],
+            'gst_percentage' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'room_ids' => ['nullable', 'array', 'min:1', 'required_without:room_numbers'],
             'room_ids.*' => ['integer', 'exists:rooms,id'],
             'room_numbers' => ['nullable', 'array', 'min:1', 'required_without:room_ids'],
@@ -76,6 +82,13 @@ class CreateAdvanceTool extends AimsTool
                 isset($validated['payment_method_id']) ? (int) $validated['payment_method_id'] : null,
                 $validated['payment_method'] ?? null,
             );
+
+            if (!empty($validated['gst_rate_id']) || isset($validated['gst_percentage'])) {
+                $validated['gst_rate_id'] = $this->resolveGstRate(
+                    isset($validated['gst_rate_id']) ? (int) $validated['gst_rate_id'] : null,
+                    isset($validated['gst_percentage']) ? (float) $validated['gst_percentage'] : null,
+                )->id;
+            }
         } catch (InvalidArgumentException $e) {
             EventLog::record('mcp', 'error', 'mcp.create_advance', $e->getMessage(), 'advance', null, null, null, $user->id);
 
@@ -100,8 +113,13 @@ class CreateAdvanceTool extends AimsTool
             'message' => "Advance #{$advance->id} of ₹" . number_format((float) $advance->amount, 2) . " recorded for {$advance->customer_name}.",
             'advance' => [
                 'id' => $advance->id,
+                'receipt_number' => $advance->receipt_number,
+                'client_id' => $advance->client_id,
                 'customer_name' => $advance->customer_name,
                 'amount' => round((float) $advance->amount, 2),
+                'gst_rate_id' => $advance->gst_rate_id,
+                'taxable_amount' => $advance->taxable_amount !== null ? round((float) $advance->taxable_amount, 2) : null,
+                'gst_amount' => $advance->gst_amount !== null ? round((float) $advance->gst_amount, 2) : null,
                 'date' => $advance->date,
                 'booking_date' => $advance->booking_date,
                 'payment_method_id' => $advance->payment_method_id,
@@ -112,6 +130,10 @@ class CreateAdvanceTool extends AimsTool
                     'room_type' => $r->room_type,
                 ])->values()->all(),
                 'is_consumed' => (bool) $advance->is_consumed,
+                'zoho_synced' => !empty($advance->zoho_payment_id) && empty($advance->zoho_sync_error),
+                'zoho_payment_id' => $advance->zoho_payment_id,
+                'zoho_sync_error' => $advance->zoho_sync_error,
+                'receipt_url' => route('advances.receipt', $advance),
             ],
         ]);
     }

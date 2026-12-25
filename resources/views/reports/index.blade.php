@@ -73,7 +73,11 @@
                 <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
                     <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">GST Liability (Reserved)</div>
                     <div style="font-size:22px; font-weight:600; font-family:'IBM Plex Mono',monospace; color:oklch(0.5 0.12 280)">₹{{ number_format($gstLiability, 2) }}</div>
-                    <div style="font-size:11px; color:var(--text-muted)">Tax collected for Govt filing</div>
+                    @if(($advanceGstReceived ?? 0) > 0 || ($advanceGstAdjusted ?? 0) > 0)
+                        <div style="font-size:11px; color:var(--text-muted)">Inv: ₹{{ number_format($invoiceGstLiability, 2) }} + Adv: ₹{{ number_format($advanceGstReceived, 2) }} − Adj: ₹{{ number_format($advanceGstAdjusted, 2) }}</div>
+                    @else
+                        <div style="font-size:11px; color:var(--text-muted)">Tax collected for Govt filing</div>
+                    @endif
                 </div>
                 <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:20px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
                     <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted); font-weight:600">Operational Expenses</div>

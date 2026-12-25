@@ -264,7 +264,14 @@
         </tr>
         @if($invoice->advance_paid > 0)
         <tr>
-            <td style="color: #666;">Advance / Amount Paid</td>
+            <td style="color: #666;">
+                Less: Advance Received
+                @if($invoice->advances->isNotEmpty())
+                    <br><span style="font-size: 9.5px; color: #888;">
+                        {{ $invoice->advances->map(fn ($adv) => ($adv->receipt_number ?: 'ADV-' . $adv->id) . ' · ' . \Carbon\Carbon::parse($adv->date)->format('d M Y'))->implode(', ') }}
+                    </span>
+                @endif
+            </td>
             <td class="text-right">- {{ number_format($invoice->advance_paid, 2) }}</td>
         </tr>
         @endif

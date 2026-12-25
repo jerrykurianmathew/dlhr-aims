@@ -58,6 +58,7 @@ Route::middleware('auth')->group(function () {
 
         // Advances write
         Route::post('advances/bulk-delete', [AdvanceController::class, 'bulkDelete'])->name('advances.bulk-delete');
+        Route::post('advances/{advance}/sync-zoho', [AdvanceController::class, 'syncZoho'])->name('advances.sync-zoho');
         Route::resource('advances', AdvanceController::class)->except(['index', 'show']);
     });
 
@@ -69,6 +70,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('expenses', [ExpenseController::class, 'index'])->name('expenses.index');
     Route::get('advances', [AdvanceController::class, 'index'])->name('advances.index');
+    Route::get('advances/{advance}/receipt', [AdvanceController::class, 'downloadReceipt'])->name('advances.receipt');
     Route::get('clients', [ClientController::class, 'index'])->name('clients.index');
     Route::get('rooms', [RoomController::class, 'index'])->name('rooms.index');
 
