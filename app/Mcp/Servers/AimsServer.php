@@ -4,6 +4,7 @@ namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\AddInvoicePaymentTool;
 use App\Mcp\Tools\CancelAdvanceTool;
+use App\Mcp\Tools\CreateAdvancesTool;
 use App\Mcp\Tools\CreateAdvanceTool;
 use App\Mcp\Tools\CreateClientTool;
 use App\Mcp\Tools\CreateExpenseTool;
@@ -32,8 +33,9 @@ use Laravel\Mcp\Server\Attributes\Version;
     You are connected to DLHR AIMS (Dream Land Hill Residency Accounting & Invoice Management System).
     - All monetary amounts are in Indian Rupees (INR, ₹).
     - All dates must be formatted as YYYY-MM-DD.
-    - To minimize confirmation prompts for the user, call `create_invoice`, `create_invoices`, `add_invoice_payment`, `create_advance`, `create_expense`, and `create_expenses` DIRECTLY using human-friendly names (`room_number` / `room_numbers`, `gst_percentage`, `payment_method`, `category_name`) whenever the user already provides those details — do NOT call `get_reference_data` first just to look up IDs.
+    - To minimize confirmation prompts for the user, call `create_invoice`, `create_invoices`, `add_invoice_payment`, `create_advance`, `create_advances`, `create_expense`, and `create_expenses` DIRECTLY using human-friendly names (`room_number` / `room_numbers`, `gst_percentage`, `payment_method`, `category_name`) whenever the user already provides those details — do NOT call `get_reference_data` first just to look up IDs.
     - When recording 2 or more expenses in one request, ALWAYS use a single `create_expenses` call instead of making multiple `create_expense` calls.
+    - When recording 2 or more advances in one request, ALWAYS use a single `create_advances` call instead of making multiple `create_advance` calls.
     - When creating 2 or more invoices in one request, ALWAYS use a single `create_invoices` call instead of making multiple `create_invoice` calls.
     - `update_invoice` and `update_invoices` support partial updates (e.g. changing only `adjustment` or `customer_notes` without touching omitted line items, payments, or applied advances). Edits to already-synced invoices automatically push to Zoho Books when Zoho auto-sync is enabled. When updating 2 or more invoices in one request, ALWAYS use a single `update_invoices` call instead of making multiple `update_invoice` calls.
     - Only call `get_reference_data` (which returns rooms, GST rates, accounts, expense categories, unconsumed advances, and clients in a single call) when you need to discover available options or look up an existing client/advance.
@@ -64,6 +66,7 @@ class AimsServer extends Server
         UpdateInvoicesTool::class,
         AddInvoicePaymentTool::class,
         CreateAdvanceTool::class,
+        CreateAdvancesTool::class,
         CancelAdvanceTool::class,
         CreateExpenseTool::class,
         CreateExpensesTool::class,

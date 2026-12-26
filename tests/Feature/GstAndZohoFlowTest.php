@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mcp\Servers\AimsServer;
+use App\Mcp\Tools\CreateAdvancesTool;
 use App\Mcp\Tools\UpdateInvoicesTool;
 use App\Mcp\Tools\UpdateInvoiceTool;
 use App\Models\Account;
@@ -755,5 +756,108 @@ class GstAndZohoFlowTest extends TestCase
         $this->assertEquals(2099.50, (float) $invoice->total_amount);
         $this->assertNull($invoice->zoho_sync_error);
         $this->assertNotNull($invoice->zoho_synced_at);
+    }
+
+    public function test_mcp_create_advances_batch_creates_atomically_and_rolls_back_on_error(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Advances Batch',
+            'email' => 'admin-adv-batch@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $caUser = User::create([
+            'name' => 'CA Advances Batch',
+            'email' => 'ca-adv-batch@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_CA,
+        ]);
+
+        // Read-only CA user must be blocked
+        AimsServer::actingAs($caUser)
+            ->tool(CreateAdvancesTool::class, [
+                'advances' => [
+                    [
+                        'customer_name' => 'Blocked Guest',
+                        'amount' => 1050.00,
+                        'room_numbers' => ['101'],
+                    ],
+                ],
+            ])
+            ->assertHasErrors();
+
+        $this->assertSame(0, Advance::count());
+
+        // Atomic batch creation using human-friendly names
+        AimsServer::actingAs($admin)
+            ->tool(CreateAdvancesTool::class, [
+                'advances' => [
+                    [
+                        'customer_name' => 'Batch Advance Guest 1',
+                        'amount' => 1050.00,
+                        'gst_percentage' => 5,
+                        'room_numbers' => ['101'],
+                        'date' => '2026-12-26',
+                        'booking_date' => '2026-12-28',
+                        'check_out_date' => '2026-12-29',
+                        'payment_method' => 'South Indian Bank',
+                        'source' => 'Direct',
+                    ],
+                    [
+                        'customer_name' => 'Batch Advance Guest 2',
+                        'amount' => 2100.00,
+                        'gst_percentage' => 5,
+                        'room_numbers' => ['101'],
+                        'booking_date' => '2026-12-30',
+                        'check_out_date' => '2026-12-31',
+                        'payment_method' => 'Cash',
+                        'source' => 'Walk-in',
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertSee('Batch Advance Guest 1')
+            ->assertSee('Batch Advance Guest 2')
+            ->assertSee('3,150.00');
+
+        $advances = Advance::with('rooms')->orderBy('id')->get();
+        $this->assertCount(2, $advances);
+        $this->assertStringStartsWith('RV-', (string) $advances[0]->receipt_number);
+        $this->assertStringStartsWith('RV-', (string) $advances[1]->receipt_number);
+        $this->assertNotSame($advances[0]->receipt_number, $advances[1]->receipt_number);
+
+        $this->assertEquals(1000.00, (float) $advances[0]->taxable_amount);
+        $this->assertEquals(50.00, (float) $advances[0]->gst_amount);
+        $this->assertSame($this->bankAccount->id, (int) $advances[0]->payment_method_id);
+        $this->assertSame('Direct', $advances[0]->source);
+        $this->assertCount(1, $advances[0]->rooms);
+        $this->assertSame($this->room->id, $advances[0]->rooms->first()->id);
+
+        $this->assertEquals(2000.00, (float) $advances[1]->taxable_amount);
+        $this->assertEquals(100.00, (float) $advances[1]->gst_amount);
+        $this->assertSame($this->cashAccount->id, (int) $advances[1]->payment_method_id);
+        $this->assertSame('Walk-in', $advances[1]->source);
+        $this->assertSame(date('Y-m-d'), $advances[1]->date);
+
+        // One invalid entry must abort without creating the valid advance
+        AimsServer::actingAs($admin)
+            ->tool(CreateAdvancesTool::class, [
+                'advances' => [
+                    [
+                        'customer_name' => 'Should Not Save',
+                        'amount' => 1050.00,
+                        'room_numbers' => ['101'],
+                    ],
+                    [
+                        'customer_name' => 'Invalid Room Guest',
+                        'amount' => 1050.00,
+                        'room_numbers' => ['999'],
+                    ],
+                ],
+            ])
+            ->assertHasErrors();
+
+        $this->assertSame(2, Advance::count());
     }
 }

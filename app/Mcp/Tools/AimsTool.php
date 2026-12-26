@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Models\Account;
+use App\Models\Advance;
 use App\Models\ExpenseCategory;
 use App\Models\GstRate;
 use App\Models\Invoice;
@@ -159,6 +160,42 @@ abstract class AimsTool extends Tool
         }
 
         return $data;
+    }
+
+    /**
+     * Serialize an Advance model consistently for MCP responses.
+     */
+    protected function serializeAdvance(Advance $advance): array
+    {
+        return [
+            'id' => $advance->id,
+            'receipt_number' => $advance->receipt_number,
+            'client_id' => $advance->client_id,
+            'customer_name' => $advance->customer_name,
+            'amount' => round((float) $advance->amount, 2),
+            'gst_rate_id' => $advance->gst_rate_id,
+            'taxable_amount' => $advance->taxable_amount !== null ? round((float) $advance->taxable_amount, 2) : null,
+            'gst_amount' => $advance->gst_amount !== null ? round((float) $advance->gst_amount, 2) : null,
+            'date' => $advance->date,
+            'booking_date' => $advance->booking_date,
+            'check_out_date' => $advance->check_out_date,
+            'guest_phone' => $advance->guest_phone,
+            'source' => $advance->source,
+            'notes' => $advance->notes,
+            'status' => $advance->status ?? ($advance->is_consumed ? 'consumed' : 'active'),
+            'payment_method_id' => $advance->payment_method_id,
+            'payment_method' => $advance->paymentMethod?->name,
+            'rooms' => $advance->rooms->map(fn ($r) => [
+                'id' => $r->id,
+                'room_number' => $r->room_number,
+                'room_type' => $r->room_type,
+            ])->values()->all(),
+            'is_consumed' => (bool) $advance->is_consumed,
+            'zoho_synced' => !empty($advance->zoho_payment_id) && empty($advance->zoho_sync_error),
+            'zoho_payment_id' => $advance->zoho_payment_id,
+            'zoho_sync_error' => $advance->zoho_sync_error,
+            'receipt_url' => route('advances.receipt', $advance),
+        ];
     }
 
     /**

@@ -108,6 +108,36 @@ class AdvanceService
     }
 
     /**
+     * Atomically create multiple booking advances in a single transaction, then trigger Zoho auto-sync per advance.
+     *
+     * @param  array<int, array<string, mixed>>  $advancesData
+     * @return array<int, Advance>
+     */
+    public function createAdvancesBatch(array $advancesData, bool $autoSyncZoho = true): array
+    {
+        $advances = DB::transaction(function () use ($advancesData): array {
+            $created = [];
+            foreach ($advancesData as $advanceData) {
+                $created[] = $this->createAdvance($advanceData, false);
+            }
+
+            return $created;
+        });
+
+        if (!$autoSyncZoho) {
+            return $advances;
+        }
+
+        $synced = [];
+        foreach ($advances as $advance) {
+            $this->zohoBooksService->tryAutoSyncAdvance($advance);
+            $synced[] = $advance->fresh(['rooms', 'paymentMethod', 'client', 'gstRate']);
+        }
+
+        return $synced;
+    }
+
+    /**
      * Update an existing advance and recompute its GST breakdown and voucher number if absent.
      */
     public function updateAdvance(Advance $advance, array $data): Advance
