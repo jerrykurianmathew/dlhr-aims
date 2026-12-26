@@ -334,4 +334,54 @@ class GstAndZohoFlowTest extends TestCase
         $this->assertArrayNotHasKey('password', $data['users'][0]);
         $this->assertArrayNotHasKey('remember_token', $data['users'][0]);
     }
+
+    public function test_dashboard_and_core_pages_render_without_errors(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $advance = app(AdvanceService::class)->createAdvance([
+            'date' => date('Y-m-d'),
+            'booking_date' => date('Y-m-d'),
+            'check_out_date' => date('Y-m-d', strtotime('+1 day')),
+            'customer_name' => 'Dashboard Guest',
+            'amount' => 1050.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+
+        $invoice = app(InvoiceService::class)->createInvoice([
+            'invoice_date' => date('Y-m-d'),
+            'check_in_date' => date('Y-m-d'),
+            'check_out_date' => date('Y-m-d'),
+            'client_name' => 'Walkin Page Test',
+            'payment_amount' => 1050.00,
+            'payment_method_id' => $this->bankAccount->id,
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        foreach ([
+            '/dashboard',
+            '/invoices',
+            '/invoices/create',
+            "/invoices/{$invoice->id}",
+            "/invoices/{$invoice->id}/edit",
+            '/advances',
+            '/advances/create',
+            "/advances/{$advance->id}/edit",
+            '/expenses',
+            '/expenses/create',
+            '/recurring-expenses',
+            '/bookings/calendar',
+            '/reports',
+            '/zoho/reconcile',
+            '/settings',
+        ] as $path) {
+            $this->actingAs($admin)->get($path)->assertOk();
+        }
+    }
 }

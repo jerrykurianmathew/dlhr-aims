@@ -84,7 +84,7 @@ class DashboardController extends Controller
             ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
             ->count()
             + Invoice::whereDate('check_out_date', $todayStr)
-                ->whereDoesntHave('advances', fn ($q) => $q->whereDate('check_out_date', $todayStr))
+                ->whereDoesntHave('advances', fn ($q) => $q->whereDate('advances.check_out_date', $todayStr))
                 ->count();
 
         $inHouseRoomIds = Advance::with(['rooms:id', 'room:id'])
@@ -117,12 +117,14 @@ class DashboardController extends Controller
             $dayBookEntries = $this->buildDayBookEntries($startOfMonth, $endOfMonth, $canViewDrawings);
 
             $running = 0.0;
-            $chronological = $dayBookEntries->sortBy([['date', 'asc'], ['sort_id', 'asc']])->values();
-            foreach ($chronological as &$entry) {
-                $running = round($running + $entry['in'] - $entry['out'], 2);
-                $entry['balance'] = $running;
-            }
-            unset($entry);
+            $chronological = $dayBookEntries->sortBy([['date', 'asc'], ['sort_id', 'asc']])
+                ->values()
+                ->map(function (array $entry) use (&$running): array {
+                    $running = round($running + $entry['in'] - $entry['out'], 2);
+                    $entry['balance'] = $running;
+
+                    return $entry;
+                });
             $dayBookClosing = $running;
             $dayBookEntries = $chronological->reverse()->values();
 
