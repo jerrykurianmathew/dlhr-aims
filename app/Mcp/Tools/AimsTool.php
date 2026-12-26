@@ -22,7 +22,7 @@ abstract class AimsTool extends Tool
      */
     protected function resolveUser(Request $request): ?User
     {
-        $user = $request->user('api') ?? $request->user();
+        $user = $request->user() ?? $request->user('api');
 
         return $user instanceof User ? $user : null;
     }

@@ -514,7 +514,7 @@ class GstAndZohoFlowTest extends TestCase
         $invoice->update(['zoho_invoice_id' => 'Z_INV_999']);
 
         // Read-only user must be blocked
-        AimsServer::actingAs($caUser, 'api')
+        AimsServer::actingAs($caUser)
             ->tool(UpdateInvoiceTool::class, [
                 'invoice_number' => $invoice->invoice_number,
                 'adjustment' => 0.25,
@@ -522,7 +522,7 @@ class GstAndZohoFlowTest extends TestCase
             ->assertHasErrors();
 
         // Admin updates only adjustment
-        $response = AimsServer::actingAs($admin, 'api')
+        $response = AimsServer::actingAs($admin)
             ->tool(UpdateInvoiceTool::class, [
                 'invoice_number' => $invoice->invoice_number,
                 'adjustment' => 0.25,
@@ -551,7 +551,7 @@ class GstAndZohoFlowTest extends TestCase
         $this->assertTrue((bool) $invoice->advances->first()->is_consumed);
 
         // Zero adjustment must also apply (not ignored as falsy)
-        AimsServer::actingAs($admin, 'api')
+        AimsServer::actingAs($admin)
             ->tool(UpdateInvoiceTool::class, [
                 'invoice_id' => $invoice->id,
                 'adjustment' => 0,
@@ -596,7 +596,7 @@ class GstAndZohoFlowTest extends TestCase
             ]],
         ], false);
 
-        AimsServer::actingAs($admin, 'api')
+        AimsServer::actingAs($admin)
             ->tool(UpdateInvoicesTool::class, [
                 'invoices' => [
                     ['invoice_number' => $inv1->invoice_number, 'adjustment' => 0.24],
@@ -615,7 +615,7 @@ class GstAndZohoFlowTest extends TestCase
         $this->assertEquals(1049.50, (float) $inv2->total_amount);
 
         // One invalid entry in the batch must abort without modifying the valid invoice
-        AimsServer::actingAs($admin, 'api')
+        AimsServer::actingAs($admin)
             ->tool(UpdateInvoicesTool::class, [
                 'invoices' => [
                     ['invoice_number' => $inv1->invoice_number, 'adjustment' => 5.00],
