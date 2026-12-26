@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Models\EventLog;
 use App\Models\Invoice;
 use App\Services\InvoiceService;
+use App\Services\ZohoBooksService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use InvalidArgumentException;
@@ -90,7 +91,7 @@ class UpdateInvoicesTool extends AimsTool
         ];
     }
 
-    public function handle(Request $request, InvoiceService $invoiceService): Response
+    public function handle(Request $request, InvoiceService $invoiceService, ZohoBooksService $zohoBooksService): Response
     {
         $user = $this->requireWritableUser($request);
         if ($user instanceof Response) {
@@ -214,16 +215,31 @@ class UpdateInvoicesTool extends AimsTool
             return Response::error($e->getMessage());
         }
 
-        $zohoSyncedCount = 0;
-        $serialized = array_map(function (Invoice $invoice) use (&$zohoSyncedCount): array {
+        $zohoAutoSyncEnabled = $zohoBooksService->isAutoSyncEnabled();
+        $zohoUpdatedCount = 0;
+        $zohoFailedCount = 0;
+        $zohoSkippedCount = 0;
+        $serialized = array_map(function (Invoice $invoice) use ($zohoAutoSyncEnabled, &$zohoUpdatedCount, &$zohoFailedCount, &$zohoSkippedCount): array {
             if (!empty($invoice->zoho_invoice_id)) {
-                $zohoSyncedCount++;
+                if (!empty($invoice->zoho_sync_error)) {
+                    $zohoFailedCount++;
+                } elseif ($zohoAutoSyncEnabled) {
+                    $zohoUpdatedCount++;
+                } else {
+                    $zohoSkippedCount++;
+                }
             }
 
             return $this->serializeInvoice($invoice, true);
         }, $updatedInvoices);
 
         $count = count($serialized);
+        $zohoSyncSummary = [
+            'auto_sync_enabled' => $zohoAutoSyncEnabled,
+            'updated' => $zohoUpdatedCount,
+            'failed' => $zohoFailedCount,
+            'skipped' => $zohoSkippedCount,
+        ];
 
         EventLog::record(
             'mcp',
@@ -236,19 +252,30 @@ class UpdateInvoicesTool extends AimsTool
             [
                 'count' => $count,
                 'invoice_numbers' => array_column($serialized, 'invoice_number'),
-                'zoho_synced_count' => $zohoSyncedCount,
+                'zoho_sync_summary' => $zohoSyncSummary,
             ],
             $user->id
         );
 
         $message = "{$count} " . ($count === 1 ? 'invoice' : 'invoices') . ' updated successfully.';
-        if ($zohoSyncedCount > 0) {
-            $message .= " Note: {$zohoSyncedCount} of the updated " . ($zohoSyncedCount === 1 ? 'invoice is' : 'invoices are') . ' already synced to Zoho Books; edits in AIMS are not pushed to Zoho automatically.';
+        $zohoParts = [];
+        if ($zohoUpdatedCount > 0) {
+            $zohoParts[] = "{$zohoUpdatedCount} also updated in Zoho Books";
+        }
+        if ($zohoFailedCount > 0) {
+            $zohoParts[] = "{$zohoFailedCount} failed to update in Zoho Books";
+        }
+        if ($zohoSkippedCount > 0) {
+            $zohoParts[] = "{$zohoSkippedCount} synced to Zoho Books (auto-sync disabled, not updated automatically)";
+        }
+        if ($zohoParts !== []) {
+            $message .= ' Zoho Books: ' . implode(', ', $zohoParts) . '.';
         }
 
         return $this->jsonResponse([
             'message' => $message,
             'count' => $count,
+            'zoho_sync_summary' => $zohoSyncSummary,
             'invoices' => $serialized,
         ]);
     }

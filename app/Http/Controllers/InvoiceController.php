@@ -314,7 +314,7 @@ class InvoiceController extends Controller
         }
 
         try {
-            $this->zohoBooksService->syncInvoice($invoice);
+            $this->zohoBooksService->syncInvoice($invoice, true);
 
             return back()->with('success', 'Invoice and payments synced to Zoho Books.');
         } catch (Throwable $e) {

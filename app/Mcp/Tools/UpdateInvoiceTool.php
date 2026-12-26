@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Models\EventLog;
 use App\Models\Invoice;
 use App\Services\InvoiceService;
+use App\Services\ZohoBooksService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use InvalidArgumentException;
@@ -83,7 +84,7 @@ class UpdateInvoiceTool extends AimsTool
         ];
     }
 
-    public function handle(Request $request, InvoiceService $invoiceService): Response
+    public function handle(Request $request, InvoiceService $invoiceService, ZohoBooksService $zohoBooksService): Response
     {
         $user = $this->requireWritableUser($request);
         if ($user instanceof Response) {
@@ -202,7 +203,13 @@ class UpdateInvoiceTool extends AimsTool
 
         $message = "Invoice {$updated->invoice_number} updated successfully.";
         if (!empty($updated->zoho_invoice_id)) {
-            $message .= " Note: This invoice is already synced to Zoho Books (ID: {$updated->zoho_invoice_id}); edits in AIMS are not pushed to Zoho automatically.";
+            if (!empty($updated->zoho_sync_error)) {
+                $message .= " Warning: Zoho Books update failed ({$updated->zoho_sync_error}).";
+            } elseif ($zohoBooksService->isAutoSyncEnabled()) {
+                $message .= " Also updated in Zoho Books (ID: {$updated->zoho_invoice_id}).";
+            } else {
+                $message .= " Note: Zoho auto-sync is disabled; Zoho invoice {$updated->zoho_invoice_id} was not updated automatically.";
+            }
         }
 
         return $this->jsonResponse([

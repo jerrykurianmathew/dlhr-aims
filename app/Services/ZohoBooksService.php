@@ -902,6 +902,22 @@ class ZohoBooksService
     }
 
     /**
+     * Non-blocking auto-sync wrapper used when editing an already-synced invoice.
+     */
+    public function tryAutoSyncInvoiceUpdate(Invoice $invoice): void
+    {
+        if (!$this->isAutoSyncEnabled() || empty($invoice->zoho_invoice_id)) {
+            return;
+        }
+
+        try {
+            $this->updateZohoInvoice($invoice);
+        } catch (Throwable $e) {
+            Log::warning('Zoho Books auto-update failed for invoice ' . $invoice->invoice_number . ': ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Non-blocking auto-sync wrapper used during expense creation.
      */
     public function tryAutoSyncExpense(Expense $expense): void
@@ -1054,7 +1070,7 @@ class ZohoBooksService
     /**
      * Idempotently sync an AIMS invoice and all unsynced initial, split, and subsequent payments to Zoho Books.
      */
-    public function syncInvoice(Invoice $invoice): Invoice
+    public function syncInvoice(Invoice $invoice, bool $updateExisting = false): Invoice
     {
         $invoice->loadMissing(['client', 'items.room', 'items.gstRate']);
         $invoice->load(['payments.account', 'advances.gstRate', 'advances.client', 'advances.paymentMethod', 'advances.rooms']);
@@ -1096,79 +1112,7 @@ class ZohoBooksService
 
             // Step A: Create invoice in Zoho ONLY if zoho_invoice_id is not already recorded
             if (empty($invoice->zoho_invoice_id)) {
-                $lineItems = [];
-                foreach ($invoice->items as $item) {
-                    $roomNumber = $item->room?->room_number ?? 'N/A';
-                    $roomType = $item->room?->room_type;
-                    $line = [
-                        'name' => 'Room ' . $roomNumber . ($roomType ? " ({$roomType})" : ''),
-                        'rate' => round((float) $item->base_rate, 2),
-                        'quantity' => (int) $item->nights,
-                        'hsn_or_sac' => '996311',
-                    ];
-
-                    if (!empty($item->discount_type) && (float) ($item->discount_value ?? 0) > 0) {
-                        $line['discount'] = $item->discount_type === 'percentage'
-                            ? ((float) $item->discount_value . '%')
-                            : round((float) $item->discount_value, 2);
-                    }
-
-                    if ($item->gstRate && (float) $item->gstRate->rate_percentage > 0) {
-                        if (empty($item->gstRate->zoho_tax_id)) {
-                            $this->attemptLazyMetadataMap();
-                            $item->gstRate->refresh();
-                        }
-                        if (empty($item->gstRate->zoho_tax_id)) {
-                            throw new RuntimeException("GST Rate '{$item->gstRate->name}' ({$item->gstRate->rate_percentage}%) is not mapped to a Zoho tax/tax group. Configure it in Settings -> Zoho Books.");
-                        }
-                        $line['tax_id'] = (string) $item->gstRate->zoho_tax_id;
-                    }
-
-                    $lineItems[] = $line;
-                }
-
-                $notesParts = [];
-                if (!$invoice->client_id && !empty($invoice->client_name)) {
-                    $notesParts[] = 'Guest: ' . $invoice->client_name;
-                }
-                if ($invoice->check_in_date || $invoice->check_out_date) {
-                    $notesParts[] = trim('Stay: ' . ($invoice->check_in_date ?: '-') . ' to ' . ($invoice->check_out_date ?: '-'));
-                }
-                if ((float) ($invoice->advance_paid ?? 0) > 0) {
-                    $voucherRefs = $invoice->advances
-                        ->map(fn (Advance $adv): string => ($adv->receipt_number ?: "ADV-{$adv->id}") . ' (' . $adv->date . ')')
-                        ->implode(', ');
-                    $notesParts[] = 'Less Advance Received: ₹' . number_format((float) $invoice->advance_paid, 2)
-                        . ($voucherRefs !== '' ? " [{$voucherRefs}]" : '');
-                }
-                if (!empty($invoice->customer_notes)) {
-                    $notesParts[] = (string) $invoice->customer_notes;
-                }
-
-                // Intentionally omit `invoice_number` and `ignore_auto_number_generation` so Zoho assigns its own number
-                // and AIMS keeps its own invoice_number untouched.
-                $payload = [
-                    'customer_id' => $customerId,
-                    'reference_number' => $invoice->invoice_number,
-                    'date' => $invoice->invoice_date,
-                    'due_date' => $invoice->invoice_date,
-                    'place_of_supply' => $this->gstStateCode($invoice->client?->gst_number),
-                    'gst_treatment' => !empty($invoice->client?->gst_number) ? 'business_gst' : 'consumer',
-                    'is_discount_before_tax' => true,
-                    'discount_type' => 'item_level',
-                    'line_items' => $lineItems,
-                ];
-
-                if (!empty($invoice->client?->gst_number)) {
-                    $payload['gst_no'] = trim((string) $invoice->client->gst_number);
-                }
-                if (abs((float) ($invoice->adjustment ?? 0)) > 0.0001) {
-                    $payload['adjustment'] = round((float) $invoice->adjustment, 2);
-                    $payload['adjustment_description'] = 'Adjustment';
-                }
-                if ($notesParts !== []) {
-                    $payload['notes'] = implode("\n", $notesParts);
-                }
+                $payload = $this->buildInvoicePayload($invoice, $customerId, [], false);
 
                 $created = $this->request('POST', 'invoices', [], $payload);
                 $zohoInvoiceId = (string) ($created['invoice']['invoice_id'] ?? '');
@@ -1189,6 +1133,9 @@ class ZohoBooksService
 
                 // Mark invoice as Sent so Zoho opens it for payments / receivables.
                 $this->request('POST', "invoices/{$zohoInvoiceId}/status/sent");
+                $didSyncWork = true;
+            } elseif ($updateExisting) {
+                $this->updateZohoInvoice($invoice);
                 $didSyncWork = true;
             }
 
@@ -1318,6 +1265,177 @@ class ZohoBooksService
 
             throw $e;
         }
+    }
+
+    /**
+     * Push edits from an already-synced AIMS invoice to Zoho Books via PUT /invoices/{id}, preserving line_item_id values.
+     */
+    public function updateZohoInvoice(Invoice $invoice): Invoice
+    {
+        if (empty($invoice->zoho_invoice_id)) {
+            return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
+        }
+
+        $invoice->load(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances.gstRate', 'advances.client', 'advances.paymentMethod', 'advances.rooms']);
+
+        try {
+            $zohoInvoiceId = (string) $invoice->zoho_invoice_id;
+            $customerId = $this->resolveCustomerId($invoice);
+
+            $existingResp = $this->request('GET', "invoices/{$zohoInvoiceId}");
+            $existingLines = array_values(is_array($existingResp['invoice']['line_items'] ?? null) ? $existingResp['invoice']['line_items'] : []);
+
+            $payload = $this->buildInvoicePayload($invoice, $customerId, $existingLines, true);
+            $updatedResp = $this->request('PUT', "invoices/{$zohoInvoiceId}", [], $payload);
+
+            $this->reconcileDraftRoundingDifference(
+                $invoice,
+                $zohoInvoiceId,
+                is_array($updatedResp['invoice'] ?? null) ? $updatedResp['invoice'] : [],
+                $payload
+            );
+
+            $invoice->update([
+                'zoho_synced_at' => now(),
+                'zoho_sync_error' => null,
+            ]);
+
+            EventLog::record(
+                'zoho',
+                'success',
+                'zoho.invoice.updated',
+                "Updated invoice {$invoice->invoice_number} in Zoho Books (ID: {$zohoInvoiceId}).",
+                'invoice',
+                $invoice->id,
+                $invoice->invoice_number,
+                [
+                    'zoho_invoice_id' => $zohoInvoiceId,
+                    'total_amount' => round((float) $invoice->total_amount, 2),
+                    'adjustment' => round((float) ($invoice->adjustment ?? 0), 2),
+                ]
+            );
+
+            return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
+        } catch (Throwable $e) {
+            $invoice->update([
+                'zoho_sync_error' => mb_substr($e->getMessage(), 0, 1000),
+            ]);
+
+            EventLog::record(
+                'zoho',
+                'error',
+                'zoho.invoice.update_failed',
+                "Zoho Books invoice update failed for {$invoice->invoice_number}: {$e->getMessage()}",
+                'invoice',
+                $invoice->id,
+                $invoice->invoice_number,
+                ['zoho_invoice_id' => $invoice->zoho_invoice_id]
+            );
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Build the Zoho Books invoice create/update JSON payload from an AIMS Invoice model.
+     *
+     * @param  array<int, array<string, mixed>>  $existingZohoLineItems
+     * @return array<string, mixed>
+     */
+    protected function buildInvoicePayload(
+        Invoice $invoice,
+        string $customerId,
+        array $existingZohoLineItems = [],
+        bool $forUpdate = false,
+    ): array {
+        $lineItems = [];
+        foreach (array_values($invoice->items->all()) as $idx => $item) {
+            $roomNumber = $item->room?->room_number ?? 'N/A';
+            $roomType = $item->room?->room_type;
+            $line = [
+                'name' => 'Room ' . $roomNumber . ($roomType ? " ({$roomType})" : ''),
+                'rate' => round((float) $item->base_rate, 2),
+                'quantity' => (int) $item->nights,
+                'hsn_or_sac' => '996311',
+            ];
+
+            $existingLineId = $existingZohoLineItems[$idx]['line_item_id'] ?? null;
+            if (!empty($existingLineId)) {
+                $line['line_item_id'] = (string) $existingLineId;
+            }
+
+            if (!empty($item->discount_type) && (float) ($item->discount_value ?? 0) > 0) {
+                $line['discount'] = $item->discount_type === 'percentage'
+                    ? ((float) $item->discount_value . '%')
+                    : round((float) $item->discount_value, 2);
+            }
+
+            if ($item->gstRate && (float) $item->gstRate->rate_percentage > 0) {
+                if (empty($item->gstRate->zoho_tax_id)) {
+                    $this->attemptLazyMetadataMap();
+                    $item->gstRate->refresh();
+                }
+                if (empty($item->gstRate->zoho_tax_id)) {
+                    throw new RuntimeException("GST Rate '{$item->gstRate->name}' ({$item->gstRate->rate_percentage}%) is not mapped to a Zoho tax/tax group. Configure it in Settings -> Zoho Books.");
+                }
+                $line['tax_id'] = (string) $item->gstRate->zoho_tax_id;
+            }
+
+            $lineItems[] = $line;
+        }
+
+        $notesParts = [];
+        if (!$invoice->client_id && !empty($invoice->client_name)) {
+            $notesParts[] = 'Guest: ' . $invoice->client_name;
+        }
+        if ($invoice->check_in_date || $invoice->check_out_date) {
+            $notesParts[] = trim('Stay: ' . ($invoice->check_in_date ?: '-') . ' to ' . ($invoice->check_out_date ?: '-'));
+        }
+        if ((float) ($invoice->advance_paid ?? 0) > 0) {
+            $voucherRefs = $invoice->advances
+                ->map(fn (Advance $adv): string => ($adv->receipt_number ?: "ADV-{$adv->id}") . ' (' . $adv->date . ')')
+                ->implode(', ');
+            $notesParts[] = 'Less Advance Received: ₹' . number_format((float) $invoice->advance_paid, 2)
+                . ($voucherRefs !== '' ? " [{$voucherRefs}]" : '');
+        }
+        if (!empty($invoice->customer_notes)) {
+            $notesParts[] = (string) $invoice->customer_notes;
+        }
+
+        // Intentionally omit `invoice_number` and `ignore_auto_number_generation` so Zoho keeps/assigns its own number
+        // and AIMS keeps its own invoice_number untouched.
+        $payload = [
+            'customer_id' => $customerId,
+            'reference_number' => $invoice->invoice_number,
+            'date' => $invoice->invoice_date,
+            'due_date' => $invoice->invoice_date,
+            'place_of_supply' => $this->gstStateCode($invoice->client?->gst_number),
+            'gst_treatment' => !empty($invoice->client?->gst_number) ? 'business_gst' : 'consumer',
+            'is_discount_before_tax' => true,
+            'discount_type' => 'item_level',
+            'line_items' => $lineItems,
+        ];
+
+        if (!empty($invoice->client?->gst_number)) {
+            $payload['gst_no'] = trim((string) $invoice->client->gst_number);
+        }
+
+        if ($forUpdate) {
+            $payload['adjustment'] = round((float) ($invoice->adjustment ?? 0), 2);
+            $payload['adjustment_description'] = 'Adjustment';
+            $payload['notes'] = implode("\n", $notesParts);
+            $payload['reason'] = 'Updated in DLHR AIMS';
+        } else {
+            if (abs((float) ($invoice->adjustment ?? 0)) > 0.0001) {
+                $payload['adjustment'] = round((float) $invoice->adjustment, 2);
+                $payload['adjustment_description'] = 'Adjustment';
+            }
+            if ($notesParts !== []) {
+                $payload['notes'] = implode("\n", $notesParts);
+            }
+        }
+
+        return $payload;
     }
 
     /**

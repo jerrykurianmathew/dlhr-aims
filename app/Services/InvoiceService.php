@@ -209,9 +209,9 @@ class InvoiceService
     /**
      * Update an existing invoice, preserving any fields, line items, payments, or advances omitted from $data.
      */
-    public function updateInvoice(Invoice $invoice, array $data): Invoice
+    public function updateInvoice(Invoice $invoice, array $data, bool $autoSyncZoho = true): Invoice
     {
-        return DB::transaction(function () use ($invoice, $data): Invoice {
+        $updated = DB::transaction(function () use ($invoice, $data): Invoice {
             $invoice->load(['client', 'items.gstRate', 'payments', 'advances']);
 
             $wasInterState = IndianMoney::isInterState($invoice->client?->gst_number);
@@ -483,24 +483,47 @@ class InvoiceService
 
             return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
         });
+
+        if ($autoSyncZoho && !empty($updated->zoho_invoice_id)) {
+            $this->zohoBooksService->tryAutoSyncInvoiceUpdate($updated);
+            $updated = $updated->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
+        }
+
+        return $updated;
     }
 
     /**
-     * Atomically update multiple invoices in a single transaction.
+     * Atomically update multiple invoices in a single transaction, then optionally push Zoho updates per synced invoice.
      *
      * @param  array<int, array{invoice: Invoice, data: array<string, mixed>}>  $updates
      * @return array<int, Invoice>
      */
-    public function updateInvoicesBatch(array $updates): array
+    public function updateInvoicesBatch(array $updates, bool $autoSyncZoho = true): array
     {
-        return DB::transaction(function () use ($updates): array {
-            $updated = [];
+        $updated = DB::transaction(function () use ($updates): array {
+            $results = [];
             foreach ($updates as $entry) {
-                $updated[] = $this->updateInvoice($entry['invoice'], $entry['data']);
+                $results[] = $this->updateInvoice($entry['invoice'], $entry['data'], false);
             }
 
-            return $updated;
+            return $results;
         });
+
+        if (!$autoSyncZoho) {
+            return $updated;
+        }
+
+        $synced = [];
+        foreach ($updated as $inv) {
+            if (!empty($inv->zoho_invoice_id)) {
+                $this->zohoBooksService->tryAutoSyncInvoiceUpdate($inv);
+                $synced[] = $inv->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
+            } else {
+                $synced[] = $inv;
+            }
+        }
+
+        return $synced;
     }
 
     /**

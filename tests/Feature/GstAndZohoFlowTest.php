@@ -677,4 +677,83 @@ class GstAndZohoFlowTest extends TestCase
         $this->assertEquals(1610.00, (float) $invoice->balance_due);
         $this->assertSame('Updated via form', $invoice->customer_notes);
     }
+
+    public function test_update_invoice_auto_syncs_edit_to_zoho_books_when_enabled(): void
+    {
+        Setting::set('zoho_auto_sync', '1');
+
+        $admin = User::create([
+            'name' => 'Admin Zoho Edit',
+            'email' => 'admin-zoho-edit@example.com',
+            'password' => bcrypt('password'),
+            'role' => 'admin',
+        ]);
+
+        $invoice = app(InvoiceService::class)->createInvoice([
+            'invoice_date' => '2026-12-26',
+            'check_in_date' => '2026-12-25',
+            'check_out_date' => '2026-12-26',
+            'client_name' => 'Zoho Edit Guest',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        $invoice->update(['zoho_invoice_id' => 'Z_INV_EDIT_1']);
+
+        $capturedPutPayload = null;
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use (&$capturedPutPayload) {
+            $path = (string) parse_url($request->url(), PHP_URL_PATH);
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/invoices/Z_INV_EDIT_1')) {
+                return Http::response([
+                    'code' => 0,
+                    'invoice' => [
+                        'invoice_id' => 'Z_INV_EDIT_1',
+                        'line_items' => [
+                            ['line_item_id' => 'Z_LINE_1', 'name' => 'Room 101 (Deluxe)'],
+                        ],
+                    ],
+                ]);
+            }
+
+            if ($request->method() === 'PUT' && str_ends_with($path, '/invoices/Z_INV_EDIT_1')) {
+                $capturedPutPayload = $request->data();
+
+                return Http::response([
+                    'code' => 0,
+                    'invoice' => [
+                        'invoice_id' => 'Z_INV_EDIT_1',
+                        'total' => 2099.50,
+                        'adjustment' => -0.50,
+                    ],
+                ]);
+            }
+
+            return Http::response(['code' => 0]);
+        });
+
+        AimsServer::actingAs($admin)
+            ->tool(UpdateInvoiceTool::class, [
+                'invoice_number' => $invoice->invoice_number,
+                'adjustment' => -0.50,
+            ])
+            ->assertOk()
+            ->assertSee('Also updated in Zoho Books');
+
+        $this->assertNotNull($capturedPutPayload);
+        $this->assertEquals(-0.5, $capturedPutPayload['adjustment']);
+        $this->assertSame('Updated in DLHR AIMS', $capturedPutPayload['reason']);
+        $this->assertSame('Z_LINE_1', $capturedPutPayload['line_items'][0]['line_item_id']);
+
+        $invoice->refresh();
+        $this->assertEquals(-0.50, (float) $invoice->adjustment);
+        $this->assertEquals(2099.50, (float) $invoice->total_amount);
+        $this->assertNull($invoice->zoho_sync_error);
+        $this->assertNotNull($invoice->zoho_synced_at);
+    }
 }
