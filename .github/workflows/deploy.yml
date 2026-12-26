@@ -33,15 +33,15 @@ jobs:
           find storage/framework/views -name '*.php' -print0 | xargs -0 -n1 php -l
           php artisan view:clear
 
-      - name: Run Automated Tests
-        run: |
-          rm -f bootstrap/cache/config.php
-          ./vendor/bin/phpunit
-
       - name: Compile frontend assets (NPM)
         run: |
           npm install
           npm run build
+
+      - name: Run Automated Tests
+        run: |
+          rm -f bootstrap/cache/config.php
+          ./vendor/bin/phpunit
 
       - name: Prepare Deployment Package
         run: |
