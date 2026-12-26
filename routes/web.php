@@ -81,6 +81,8 @@ Route::middleware('auth')->group(function () {
 
         // Zoho bulk sync & manual invoice link
         Route::post('zoho/sync-pending', [ZohoReconcileController::class, 'syncPending'])->name('zoho.sync-pending');
+        Route::post('zoho/clear-pre-cutoff', [ZohoReconcileController::class, 'clearPreCutoffErrors'])->name('zoho.clear-pre-cutoff');
+        Route::post('zoho/invoices/{invoice}/clear-error', [ZohoReconcileController::class, 'clearInvoiceError'])->name('zoho.invoices.clear-error');
         Route::post('zoho/link-all-matched', [ZohoReconcileController::class, 'linkAllMatched'])->name('zoho.link-all-matched');
         Route::post('zoho/mark-applied', [ZohoReconcileController::class, 'markAppliedFromZoho'])->name('zoho.mark-applied');
         Route::post('zoho/invoices/{invoice}/link', [ZohoReconcileController::class, 'linkInvoice'])->name('zoho.invoices.link');

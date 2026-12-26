@@ -145,20 +145,24 @@ class DashboardController extends Controller
             'total' => 0,
         ];
         if ($zohoSyncIssues['configured']) {
-            $zohoSyncIssues['invoices'] = Invoice::where(function ($q) {
-                $q->whereNotNull('zoho_sync_error')
-                    ->orWhereNull('zoho_invoice_id');
-            })->count();
-            $zohoSyncIssues['advances'] = Advance::where(function ($q) {
-                $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
-            })->where(function ($q) {
-                $q->whereNotNull('zoho_sync_error')
-                    ->orWhereNull('zoho_payment_id');
-            })->count();
-            $zohoSyncIssues['expenses'] = Expense::where(function ($q) {
-                $q->whereNotNull('zoho_sync_error')
-                    ->orWhereNull('zoho_expense_id');
-            })->count();
+            $syncStartDate = $this->zohoBooksService->getSyncStartDate();
+            $zohoSyncIssues['invoices'] = Invoice::whereDate('invoice_date', '>=', $syncStartDate)
+                ->where(function ($q) {
+                    $q->whereNotNull('zoho_sync_error')
+                        ->orWhereNull('zoho_invoice_id');
+                })->count();
+            $zohoSyncIssues['advances'] = Advance::whereDate('date', '>=', $syncStartDate)
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+                })->where(function ($q) {
+                    $q->whereNotNull('zoho_sync_error')
+                        ->orWhereNull('zoho_payment_id');
+                })->count();
+            $zohoSyncIssues['expenses'] = Expense::whereDate('date', '>=', $syncStartDate)
+                ->where(function ($q) {
+                    $q->whereNotNull('zoho_sync_error')
+                        ->orWhereNull('zoho_expense_id');
+                })->count();
             $zohoSyncIssues['total'] = $zohoSyncIssues['invoices'] + $zohoSyncIssues['advances'] + $zohoSyncIssues['expenses'];
         }
 

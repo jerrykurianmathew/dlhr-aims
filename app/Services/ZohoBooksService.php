@@ -1065,6 +1065,35 @@ class ZohoBooksService
         try {
             $customerId = $this->resolveCustomerId($invoice);
 
+            // Pre-flight validation BEFORE creating any invoice in Zoho so failures never leave orphan Zoho invoices behind.
+            $linkedAdvanceTotal = round((float) $invoice->advances->sum('amount'), 2);
+            $invoiceAdvancePaid = round((float) ($invoice->advance_paid ?? 0), 2);
+            if ($invoiceAdvancePaid - $linkedAdvanceTotal > 0.01) {
+                throw new RuntimeException(sprintf(
+                    'Invoice %s has ₹%s recorded as advance received, but only ₹%s in linked Advance records. Link the advance record(s) before syncing to Zoho Books.',
+                    $invoice->invoice_number,
+                    number_format($invoiceAdvancePaid, 2),
+                    number_format($linkedAdvanceTotal, 2)
+                ));
+            }
+
+            foreach ($invoice->advances as $preAdv) {
+                if ((float) $preAdv->amount <= 0 || !empty($preAdv->zoho_applied_at) || ($preAdv->status ?? 'active') === 'cancelled') {
+                    continue;
+                }
+
+                $advLabel = $preAdv->receipt_number ?: "Advance #{$preAdv->id}";
+                $advanceClientId = $preAdv->client_id ? (int) $preAdv->client_id : 0;
+                $invoiceClientId = $invoice->client_id ? (int) $invoice->client_id : 0;
+                if ($advanceClientId !== $invoiceClientId) {
+                    $advContact = $preAdv->client?->name ?? self::WALKIN_CONTACT_NAME;
+                    $invContact = $invoice->client?->name ?? self::WALKIN_CONTACT_NAME;
+                    throw new RuntimeException(
+                        "{$advLabel} belongs to '{$advContact}' while invoice {$invoice->invoice_number} is billed to '{$invContact}'. Match the client before syncing so Zoho Books can apply the advance credit."
+                    );
+                }
+            }
+
             // Step A: Create invoice in Zoho ONLY if zoho_invoice_id is not already recorded
             if (empty($invoice->zoho_invoice_id)) {
                 $lineItems = [];
@@ -1167,31 +1196,9 @@ class ZohoBooksService
             $initialPaymentDate = $invoice->payment_date ?: $invoice->invoice_date;
 
             // Step A.5: Sync and apply any linked booking advances (Customer Advance credits) before checkout payments
-            $linkedAdvanceTotal = round((float) $invoice->advances->sum('amount'), 2);
-            $invoiceAdvancePaid = round((float) ($invoice->advance_paid ?? 0), 2);
-            if ($invoiceAdvancePaid - $linkedAdvanceTotal > 0.01) {
-                throw new RuntimeException(sprintf(
-                    'Invoice %s has ₹%s recorded as advance received, but only ₹%s in linked Advance records. Link the advance record(s) before syncing to Zoho Books.',
-                    $invoice->invoice_number,
-                    number_format($invoiceAdvancePaid, 2),
-                    number_format($linkedAdvanceTotal, 2)
-                ));
-            }
-
             foreach ($invoice->advances as $advance) {
                 if ((float) $advance->amount <= 0 || !empty($advance->zoho_applied_at) || ($advance->status ?? 'active') === 'cancelled') {
                     continue;
-                }
-
-                $advLabel = $advance->receipt_number ?: "Advance #{$advance->id}";
-                $advanceClientId = $advance->client_id ? (int) $advance->client_id : 0;
-                $invoiceClientId = $invoice->client_id ? (int) $invoice->client_id : 0;
-                if ($advanceClientId !== $invoiceClientId) {
-                    $advContact = $advance->client?->name ?? self::WALKIN_CONTACT_NAME;
-                    $invContact = $invoice->client?->name ?? self::WALKIN_CONTACT_NAME;
-                    throw new RuntimeException(
-                        "{$advLabel} belongs to '{$advContact}' while invoice {$invoice->invoice_number} is billed to '{$invContact}'. Match the client before syncing so Zoho Books can apply the advance credit."
-                    );
                 }
 
                 if (empty($advance->zoho_payment_id)) {
@@ -1662,14 +1669,23 @@ class ZohoBooksService
         ];
     }
 
+    public function getSyncStartDate(): string
+    {
+        $configured = trim((string) Setting::get('zoho_sync_start_date', '2026-12-01'));
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $configured) ? $configured : '2026-12-01';
+    }
+
     /**
      * Retry unsynced or failed advances, invoices, and expenses in a bounded batch (safe for FTP/shared hosting timeouts).
+     * Only considers records on or after $startDate (defaults to the configured Zoho sync cutoff date) so historical pre-Zoho records are never accidentally pushed.
      *
      * @return array{advances_synced: int, invoices_synced: int, expenses_synced: int, errors: array<int, string>}
      */
-    public function syncPendingBatch(int $limit = 25): array
+    public function syncPendingBatch(int $limit = 25, ?string $startDate = null, ?string $endDate = null): array
     {
         $remaining = max(1, $limit);
+        $cutoff = $startDate ?: $this->getSyncStartDate();
         $advancesSynced = 0;
         $invoicesSynced = 0;
         $expensesSynced = 0;
@@ -1680,6 +1696,8 @@ class ZohoBooksService
             ->where(function ($q) {
                 $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
             })
+            ->whereDate('date', '>=', $cutoff)
+            ->when($endDate !== null, fn ($q) => $q->whereDate('date', '<=', $endDate))
             ->whereNotNull('payment_method_id')
             ->orderBy('date')
             ->limit($remaining)
@@ -1700,11 +1718,13 @@ class ZohoBooksService
 
         // 2. Sync pending/errored invoices
         if ($remaining > 0) {
-            $pendingInvoices = Invoice::where(function ($q) {
-                $q->whereNull('zoho_invoice_id')
-                    ->orWhereNotNull('zoho_sync_error')
-                    ->orWhereHas('advances', fn ($aq) => $aq->whereNull('zoho_applied_at')->where(fn ($sq) => $sq->whereNull('status')->orWhere('status', '!=', 'cancelled')));
-            })
+            $pendingInvoices = Invoice::whereDate('invoice_date', '>=', $cutoff)
+                ->when($endDate !== null, fn ($q) => $q->whereDate('invoice_date', '<=', $endDate))
+                ->where(function ($q) {
+                    $q->whereNull('zoho_invoice_id')
+                        ->orWhereNotNull('zoho_sync_error')
+                        ->orWhereHas('advances', fn ($aq) => $aq->whereNull('zoho_applied_at')->where(fn ($sq) => $sq->whereNull('status')->orWhere('status', '!=', 'cancelled')));
+                })
                 ->orderBy('invoice_date')
                 ->limit($remaining)
                 ->get();
@@ -1726,6 +1746,8 @@ class ZohoBooksService
         // 3. Sync pending/errored expenses
         if ($remaining > 0) {
             $pendingExpenses = Expense::whereNull('zoho_expense_id')
+                ->whereDate('date', '>=', $cutoff)
+                ->when($endDate !== null, fn ($q) => $q->whereDate('date', '<=', $endDate))
                 ->whereNotNull('payment_method_id')
                 ->orderBy('date')
                 ->limit($remaining)

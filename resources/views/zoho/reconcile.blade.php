@@ -18,9 +18,10 @@
                         <input type="hidden" name="month" value="{{ $month }}">
                         <button type="submit" style="padding:8px 14px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Mark Applied from Zoho</button>
                     </form>
-                    <form action="{{ route('zoho.sync-pending') }}" method="POST" style="margin:0" onsubmit="return confirm('Attempt to sync up to 25 pending/failed advances, invoices, and expenses to Zoho Books?');">
+                    <form action="{{ route('zoho.sync-pending') }}" method="POST" style="margin:0" onsubmit="return confirm('Attempt to sync up to 25 pending/failed advances, invoices, and expenses for {{ $month }} (on or after {{ $syncStartDate }}) to Zoho Books?');">
                         @csrf
-                        <button type="submit" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Sync Pending Batch (max 25)</button>
+                        <input type="hidden" name="month" value="{{ $month }}">
+                        <button type="submit" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Sync {{ $month }} Batch (max 25)</button>
                     </form>
                 @endif
             @endif
@@ -36,6 +37,7 @@
             </div>
             <input type="hidden" name="compare" value="{{ request()->boolean('compare') ? '1' : '' }}">
             <button type="submit" style="padding:8px 14px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:13px; font-weight:500; cursor:pointer; border-radius:2px">Load Month</button>
+            <span style="font-size:11.5px; color:var(--text-muted)">Counts &amp; batch sync ignore pre-<strong>{{ $syncStartDate }}</strong> legacy records.</span>
             @if(!$zohoConfigured)
                 <span style="font-size:12.5px; color:oklch(0.5 0.15 20)">Zoho Books is not connected yet. Configure it in Settings &rarr; Zoho Books.</span>
             @endif
@@ -183,12 +185,28 @@
         <!-- Failed Sync Records -->
         @if($failedAdvances->count() > 0 || $failedInvoices->count() > 0 || $failedExpenses->count() > 0)
             <div style="border:1px solid oklch(0.6 0.15 20 / 0.4); background:var(--bg-card); border-radius:2px; padding:16px 18px; display:flex; flex-direction:column; gap:10px">
-                <div style="font-weight:600; font-size:14px; color:oklch(0.45 0.16 20)">Failed Sync Items</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
+                    <div style="font-weight:600; font-size:14px; color:oklch(0.45 0.16 20)">Failed Sync Items</div>
+                    @if(auth()->user()?->canWriteOperations() && $failedInvoices->contains(fn ($fi) => $fi->invoice_date < $syncStartDate))
+                        <form action="{{ route('zoho.clear-pre-cutoff') }}" method="POST" style="margin:0" onsubmit="return confirm('Clear Zoho link & error on all failed invoices dated before {{ $syncStartDate }}? Make sure any unwanted Zoho drafts are deleted in Zoho Books too.');">
+                            @csrf
+                            <button type="submit" style="padding:5px 10px; font-size:11.5px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); border-radius:2px; cursor:pointer">Clear Pre-{{ $syncStartDate }} Failed Invoices</button>
+                        </form>
+                    @endif
+                </div>
                 @foreach($failedAdvances as $fa)
                     <div style="font-size:12.5px"><strong>Advance {{ $fa->receipt_number ?: '#' . $fa->id }}</strong> ({{ $fa->customer_name }}): <span style="color:var(--text-muted)">{{ $fa->zoho_sync_error }}</span></div>
                 @endforeach
                 @foreach($failedInvoices as $fi)
-                    <div style="font-size:12.5px"><strong>Invoice <a href="{{ route('invoices.show', $fi) }}" style="color:var(--accent)">{{ $fi->invoice_number }}</a></strong>: <span style="color:var(--text-muted)">{{ $fi->zoho_sync_error }}</span></div>
+                    <div style="font-size:12.5px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
+                        <div><strong>Invoice <a href="{{ route('invoices.show', $fi) }}" style="color:var(--accent)">{{ $fi->invoice_number }}</a></strong> ({{ $fi->invoice_date }}): <span style="color:var(--text-muted)">{{ $fi->zoho_sync_error }}</span></div>
+                        @if(auth()->user()?->canWriteOperations())
+                            <form action="{{ route('zoho.invoices.clear-error', $fi) }}" method="POST" style="margin:0">
+                                @csrf
+                                <button type="submit" style="padding:2px 8px; font-size:11px; background:transparent; border:1px solid var(--border-color); color:var(--text-muted); border-radius:2px; cursor:pointer">Clear Link/Error</button>
+                            </form>
+                        @endif
+                    </div>
                 @endforeach
                 @foreach($failedExpenses as $fe)
                     <div style="font-size:12.5px"><strong>Expense #{{ $fe->id }}</strong> ({{ $fe->category?->name ?? 'Unknown' }}): <span style="color:var(--text-muted)">{{ $fe->zoho_sync_error }}</span></div>

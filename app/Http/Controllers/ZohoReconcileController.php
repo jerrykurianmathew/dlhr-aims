@@ -27,16 +27,18 @@ class ZohoReconcileController extends Controller
         $startDate = Carbon::createFromFormat('Y-m', $month)->startOfMonth()->toDateString();
         $endDate = Carbon::createFromFormat('Y-m', $month)->endOfMonth()->toDateString();
         $zohoConfigured = $this->zohoBooksService->isConfigured();
+        $syncStartDate = $this->zohoBooksService->getSyncStartDate();
 
         $pendingCounts = [
-            'advances_failed' => Advance::whereNotNull('zoho_sync_error')->count(),
-            'advances_pending' => Advance::whereNull('zoho_payment_id')
+            'advances_failed' => Advance::whereDate('date', '>=', $syncStartDate)->whereNotNull('zoho_sync_error')->count(),
+            'advances_pending' => Advance::whereDate('date', '>=', $syncStartDate)
+                ->whereNull('zoho_payment_id')
                 ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
                 ->count(),
-            'invoices_failed' => Invoice::whereNotNull('zoho_sync_error')->count(),
-            'invoices_pending' => Invoice::whereNull('zoho_invoice_id')->count(),
-            'expenses_failed' => Expense::whereNotNull('zoho_sync_error')->count(),
-            'expenses_pending' => Expense::whereNull('zoho_expense_id')->count(),
+            'invoices_failed' => Invoice::whereDate('invoice_date', '>=', $syncStartDate)->whereNotNull('zoho_sync_error')->count(),
+            'invoices_pending' => Invoice::whereDate('invoice_date', '>=', $syncStartDate)->whereNull('zoho_invoice_id')->count(),
+            'expenses_failed' => Expense::whereDate('date', '>=', $syncStartDate)->whereNotNull('zoho_sync_error')->count(),
+            'expenses_pending' => Expense::whereDate('date', '>=', $syncStartDate)->whereNull('zoho_expense_id')->count(),
         ];
 
         $failedAdvances = Advance::whereNotNull('zoho_sync_error')->orderBy('date', 'desc')->take(25)->get();
@@ -57,6 +59,7 @@ class ZohoReconcileController extends Controller
             'month',
             'startDate',
             'endDate',
+            'syncStartDate',
             'zohoConfigured',
             'pendingCounts',
             'failedAdvances',
@@ -73,9 +76,18 @@ class ZohoReconcileController extends Controller
             return back()->withErrors(['zoho' => 'Zoho Books is not connected yet. Configure it in Settings -> Zoho Books.']);
         }
 
-        $result = $this->zohoBooksService->syncPendingBatch(25);
+        $month = (string) $request->input('month', '');
+        $startDate = null;
+        $endDate = null;
+        if (preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $startDate = max($this->zohoBooksService->getSyncStartDate(), Carbon::createFromFormat('Y-m', $month)->startOfMonth()->toDateString());
+            $endDate = Carbon::createFromFormat('Y-m', $month)->endOfMonth()->toDateString();
+        }
+
+        $result = $this->zohoBooksService->syncPendingBatch(25, $startDate, $endDate);
         $summary = sprintf(
-            'Bulk sync finished: %d advance(s), %d invoice(s), %d expense(s) synced.',
+            'Bulk sync finished (%s): %d advance(s), %d invoice(s), %d expense(s) synced.',
+            $startDate && $endDate ? "{$startDate} to {$endDate}" : ('from ' . $this->zohoBooksService->getSyncStartDate()),
             $result['advances_synced'],
             $result['invoices_synced'],
             $result['expenses_synced']
@@ -88,6 +100,31 @@ class ZohoReconcileController extends Controller
         }
 
         return back()->with('success', $summary);
+    }
+
+    public function clearInvoiceError(Invoice $invoice)
+    {
+        $invoice->update([
+            'zoho_invoice_id' => null,
+            'zoho_synced_at' => null,
+            'zoho_sync_error' => null,
+        ]);
+
+        return back()->with('success', "Cleared Zoho link/error for {$invoice->invoice_number}.");
+    }
+
+    public function clearPreCutoffErrors()
+    {
+        $cutoff = $this->zohoBooksService->getSyncStartDate();
+        $cleared = Invoice::whereDate('invoice_date', '<', $cutoff)
+            ->whereNotNull('zoho_sync_error')
+            ->update([
+                'zoho_invoice_id' => null,
+                'zoho_synced_at' => null,
+                'zoho_sync_error' => null,
+            ]);
+
+        return back()->with('success', "Cleared Zoho link/error on {$cleared} pre-{$cutoff} invoice(s).");
     }
 
     public function linkInvoice(Request $request, Invoice $invoice)
