@@ -43,7 +43,7 @@ class GetInvoiceTool extends AimsTool
             'invoice_number' => ['nullable', 'string', 'max:100', 'required_without:invoice_id'],
         ]);
 
-        $query = Invoice::with(['client', 'items.room', 'items.gstRate', 'payments.account']);
+        $query = Invoice::with(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
 
         $invoice = !empty($validated['invoice_id'])
             ? $query->find($validated['invoice_id'])

@@ -146,6 +146,16 @@ abstract class AimsTool extends Tool
                 'notes' => $payment->notes,
                 'receipt_url' => route('invoices.payments.receipt', [$invoice, $payment]),
             ])->values()->all();
+
+            if ($invoice->relationLoaded('advances')) {
+                $data['applied_advances'] = $invoice->advances->map(fn ($advance) => [
+                    'id' => $advance->id,
+                    'receipt_number' => $advance->receipt_number,
+                    'amount' => round((float) $advance->amount, 2),
+                    'date' => $advance->date,
+                    'zoho_applied_at' => $advance->zoho_applied_at,
+                ])->values()->all();
+            }
         }
 
         return $data;

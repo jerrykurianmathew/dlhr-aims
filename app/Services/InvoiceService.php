@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Advance;
 use App\Models\Client;
+use App\Models\EventLog;
 use App\Models\GstRate;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -176,7 +177,7 @@ class InvoiceService
             $this->zohoBooksService->tryAutoSyncInvoice($invoice);
         }
 
-        return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account']);
+        return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
     }
 
     /**
@@ -199,10 +200,307 @@ class InvoiceService
         $synced = [];
         foreach ($invoices as $invoice) {
             $this->zohoBooksService->tryAutoSyncInvoice($invoice);
-            $synced[] = $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account']);
+            $synced[] = $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
         }
 
         return $synced;
+    }
+
+    /**
+     * Update an existing invoice, preserving any fields, line items, payments, or advances omitted from $data.
+     */
+    public function updateInvoice(Invoice $invoice, array $data): Invoice
+    {
+        return DB::transaction(function () use ($invoice, $data): Invoice {
+            $invoice->load(['client', 'items.gstRate', 'payments', 'advances']);
+
+            $wasInterState = IndianMoney::isInterState($invoice->client?->gst_number);
+
+            $clientId = $invoice->client_id;
+            $clientName = $invoice->client_name;
+            if (!empty($data['client_id'])) {
+                $clientId = (int) $data['client_id'];
+                $clientName = null;
+            } elseif (array_key_exists('client_name', $data) && trim((string) $data['client_name']) !== '') {
+                $clientId = null;
+                $clientName = trim((string) $data['client_name']);
+            }
+
+            $clientObj = $clientId ? Client::find($clientId) : null;
+            $isInterState = IndianMoney::isInterState($clientObj?->gst_number);
+
+            $invoiceDate = (array_key_exists('invoice_date', $data) && !empty($data['invoice_date']))
+                ? $data['invoice_date']
+                : $invoice->invoice_date;
+            $checkInDate = array_key_exists('check_in_date', $data)
+                ? ($data['check_in_date'] ?: null)
+                : $invoice->check_in_date;
+            $checkOutDate = array_key_exists('check_out_date', $data)
+                ? ($data['check_out_date'] ?: null)
+                : $invoice->check_out_date;
+
+            if ($checkInDate && $checkOutDate && $checkOutDate < $checkInDate) {
+                throw new InvalidArgumentException('check_out_date must be on or after check_in_date.');
+            }
+
+            $customerNotes = array_key_exists('customer_notes', $data)
+                ? $data['customer_notes']
+                : $invoice->customer_notes;
+            $source = array_key_exists('source', $data)
+                ? (trim((string) ($data['source'] ?? '')) !== '' ? trim((string) $data['source']) : null)
+                : $invoice->source;
+
+            if (array_key_exists('applied_advance_ids', $data)) {
+                $newAdvanceIds = array_values(array_unique(array_map('intval', $data['applied_advance_ids'] ?? [])));
+
+                $validAdvances = $newAdvanceIds === []
+                    ? collect()
+                    : Advance::whereIn('id', $newAdvanceIds)
+                        ->where(function ($query) use ($invoice) {
+                            $query->where('invoice_id', $invoice->id)
+                                ->orWhere(function ($q) {
+                                    $q->where('is_consumed', false)
+                                        ->where(fn ($sq) => $sq->whereNull('status')->orWhere('status', '!=', 'cancelled'));
+                                });
+                        })
+                        ->get();
+
+                if ($validAdvances->count() !== count($newAdvanceIds)) {
+                    throw new InvalidArgumentException('One or more selected advances do not exist, have been cancelled, or are already consumed by another invoice.');
+                }
+
+                // Track any already-synced Zoho advances removed from this invoice for audit visibility
+                foreach ($invoice->advances as $prevAdv) {
+                    if (!empty($prevAdv->zoho_applied_at) && !in_array((int) $prevAdv->id, $newAdvanceIds, true)) {
+                        EventLog::record(
+                            'zoho',
+                            'warning',
+                            'zoho.advance.unlinked_after_apply',
+                            sprintf(
+                                'Advance %s was unlinked from invoice %s after already being applied in Zoho Books. Verify Zoho manually.',
+                                $prevAdv->receipt_number ?: "#{$prevAdv->id}",
+                                $invoice->invoice_number
+                            ),
+                            'invoice',
+                            $invoice->id,
+                            $invoice->invoice_number,
+                            ['advance_id' => $prevAdv->id, 'zoho_payment_id' => $prevAdv->zoho_payment_id]
+                        );
+                    }
+                }
+
+                Advance::where('invoice_id', $invoice->id)
+                    ->update([
+                        'is_consumed' => false,
+                        'status' => 'active',
+                        'invoice_id' => null,
+                    ]);
+
+                if ($newAdvanceIds !== []) {
+                    Advance::whereIn('id', $newAdvanceIds)
+                        ->update([
+                            'is_consumed' => true,
+                            'status' => 'consumed',
+                            'invoice_id' => $invoice->id,
+                        ]);
+                }
+
+                $advancePaid = (array_key_exists('advance_paid', $data) && $data['advance_paid'] !== null && $data['advance_paid'] !== '')
+                    ? (float) $data['advance_paid']
+                    : (float) $validAdvances->sum('amount');
+            } else {
+                $advancePaid = (array_key_exists('advance_paid', $data) && $data['advance_paid'] !== null && $data['advance_paid'] !== '')
+                    ? (float) $data['advance_paid']
+                    : (float) ($invoice->advance_paid ?? 0);
+            }
+
+            if (array_key_exists('items', $data) && is_array($data['items'])) {
+                if (count($data['items']) < 1) {
+                    throw new InvalidArgumentException('Invoice must have at least one line item.');
+                }
+
+                $invoice->items()->delete();
+
+                $totalTaxable = 0.0;
+                $totalGst = 0.0;
+                $totalIgst = 0.0;
+
+                foreach ($data['items'] as $itemData) {
+                    $room = Room::findOrFail($itemData['room_id']);
+                    $baseRate = array_key_exists('base_rate', $itemData) && $itemData['base_rate'] !== null && $itemData['base_rate'] !== ''
+                        ? (float) $itemData['base_rate']
+                        : (float) $room->base_rate;
+
+                    $nights = (int) $itemData['nights'];
+                    $baseAmount = $nights * $baseRate;
+                    $discountType = $itemData['discount_type'] ?? null;
+                    $discountValue = isset($itemData['discount_value']) ? (float) $itemData['discount_value'] : 0.0;
+                    $discountAmount = 0.0;
+
+                    if ($discountType && $discountValue > 0) {
+                        $discountAmount = $discountType === 'percentage'
+                            ? $baseAmount * ($discountValue / 100)
+                            : $discountValue;
+                    }
+
+                    $taxableAmount = round(max(0.0, $baseAmount - $discountAmount), 2);
+                    $gstRate = GstRate::findOrFail($itemData['gst_rate_id']);
+                    $gstPercentage = (float) $gstRate->rate_percentage;
+
+                    if ($isInterState) {
+                        $cgst = 0.0;
+                        $sgst = 0.0;
+                        $igst = round($taxableAmount * ($gstPercentage / 100), 2);
+                        $gstAmount = $igst;
+                    } else {
+                        $halfPercentage = $gstPercentage / 2;
+                        $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                        $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                        $igst = 0.0;
+                        $gstAmount = round($cgst + $sgst, 2);
+                    }
+                    $totalItemAmount = round($taxableAmount + $gstAmount, 2);
+
+                    $totalTaxable += $taxableAmount;
+                    $totalGst += $gstAmount;
+                    $totalIgst += $igst;
+
+                    InvoiceItem::create([
+                        'invoice_id' => $invoice->id,
+                        'room_id' => $room->id,
+                        'nights' => $nights,
+                        'base_rate' => $baseRate,
+                        'gst_rate_id' => $gstRate->id,
+                        'discount_type' => $discountType ?: null,
+                        'discount_value' => ($discountType && array_key_exists('discount_value', $itemData)) ? $itemData['discount_value'] : null,
+                        'amount' => $taxableAmount,
+                        'cgst' => $cgst,
+                        'sgst' => $sgst,
+                        'igst' => $igst,
+                        'total' => $totalItemAmount,
+                    ]);
+                }
+
+                $totalTaxable = round($totalTaxable, 2);
+                $totalGst = round($totalGst, 2);
+                $totalIgst = round($totalIgst, 2);
+            } elseif ($wasInterState !== $isInterState && $invoice->items->isNotEmpty()) {
+                $totalTaxable = 0.0;
+                $totalGst = 0.0;
+                $totalIgst = 0.0;
+
+                foreach ($invoice->items as $existingItem) {
+                    $taxableAmount = round((float) $existingItem->amount, 2);
+                    $gstPercentage = $existingItem->gstRate ? (float) $existingItem->gstRate->rate_percentage : 0.0;
+
+                    if ($isInterState) {
+                        $cgst = 0.0;
+                        $sgst = 0.0;
+                        $igst = round($taxableAmount * ($gstPercentage / 100), 2);
+                        $gstAmount = $igst;
+                    } else {
+                        $halfPercentage = $gstPercentage / 2;
+                        $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                        $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                        $igst = 0.0;
+                        $gstAmount = round($cgst + $sgst, 2);
+                    }
+
+                    $existingItem->update([
+                        'cgst' => $cgst,
+                        'sgst' => $sgst,
+                        'igst' => $igst,
+                        'total' => round($taxableAmount + $gstAmount, 2),
+                    ]);
+
+                    $totalTaxable += $taxableAmount;
+                    $totalGst += $gstAmount;
+                    $totalIgst += $igst;
+                }
+
+                $totalTaxable = round($totalTaxable, 2);
+                $totalGst = round($totalGst, 2);
+                $totalIgst = round($totalIgst, 2);
+            } elseif ($invoice->items->isNotEmpty()) {
+                $totalTaxable = round((float) $invoice->items->sum('amount'), 2);
+                $totalGst = round((float) $invoice->items->sum(fn ($i) => (float) $i->cgst + (float) $i->sgst + (float) ($i->igst ?? 0)), 2);
+                $totalIgst = round((float) $invoice->items->sum('igst'), 2);
+            } else {
+                $totalTaxable = round((float) $invoice->taxable_amount, 2);
+                $totalGst = round((float) $invoice->gst_amount, 2);
+                $totalIgst = round((float) ($invoice->igst_amount ?? 0), 2);
+            }
+
+            $adjustment = array_key_exists('adjustment', $data)
+                ? (float) ($data['adjustment'] ?? 0)
+                : (float) ($invoice->adjustment ?? 0);
+            $paymentAmount = array_key_exists('payment_amount', $data)
+                ? (float) ($data['payment_amount'] ?? 0)
+                : (float) ($invoice->payment_amount ?? 0);
+            $paymentMethodId = array_key_exists('payment_method_id', $data)
+                ? $data['payment_method_id']
+                : $invoice->payment_method_id;
+            $splitPaymentAmount = array_key_exists('split_payment_amount', $data)
+                ? (!empty($data['split_payment_amount']) ? (float) $data['split_payment_amount'] : null)
+                : $invoice->split_payment_amount;
+            $splitPaymentMethodId = array_key_exists('split_payment_method_id', $data)
+                ? $data['split_payment_method_id']
+                : $invoice->split_payment_method_id;
+
+            if ($paymentAmount > 0 || (float) ($splitPaymentAmount ?? 0) > 0) {
+                $paymentDate = array_key_exists('payment_date', $data)
+                    ? (!empty($data['payment_date']) ? $data['payment_date'] : $invoiceDate)
+                    : ($invoice->payment_date ?: $invoiceDate);
+            } else {
+                $paymentDate = null;
+            }
+
+            $totalAmount = round($totalTaxable + $totalGst + $adjustment, 2);
+            $totalSubsequentPayments = (float) $invoice->payments()->sum('amount');
+            $balanceDue = round(max(0.0, $totalAmount - $advancePaid - $paymentAmount - (float) ($splitPaymentAmount ?? 0) - $totalSubsequentPayments), 2);
+
+            $invoice->update([
+                'invoice_date' => $invoiceDate,
+                'check_in_date' => $checkInDate,
+                'check_out_date' => $checkOutDate,
+                'client_id' => $clientId,
+                'client_name' => $clientName,
+                'customer_notes' => $customerNotes,
+                'source' => $source,
+                'advance_paid' => $advancePaid,
+                'payment_method_id' => $paymentMethodId,
+                'payment_amount' => $paymentAmount,
+                'payment_date' => $paymentDate,
+                'split_payment_amount' => $splitPaymentAmount,
+                'split_payment_method_id' => $splitPaymentMethodId,
+                'adjustment' => $adjustment,
+                'taxable_amount' => $totalTaxable,
+                'gst_amount' => $totalGst,
+                'igst_amount' => $totalIgst,
+                'total_amount' => $totalAmount,
+                'balance_due' => $balanceDue,
+            ]);
+
+            return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
+        });
+    }
+
+    /**
+     * Atomically update multiple invoices in a single transaction.
+     *
+     * @param  array<int, array{invoice: Invoice, data: array<string, mixed>}>  $updates
+     * @return array<int, Invoice>
+     */
+    public function updateInvoicesBatch(array $updates): array
+    {
+        return DB::transaction(function () use ($updates): array {
+            $updated = [];
+            foreach ($updates as $entry) {
+                $updated[] = $this->updateInvoice($entry['invoice'], $entry['data']);
+            }
+
+            return $updated;
+        });
     }
 
     /**

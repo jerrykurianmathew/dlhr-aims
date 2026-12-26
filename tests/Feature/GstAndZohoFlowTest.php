@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Mcp\Servers\AimsServer;
+use App\Mcp\Tools\UpdateInvoicesTool;
+use App\Mcp\Tools\UpdateInvoiceTool;
 use App\Models\Account;
 use App\Models\Advance;
 use App\Models\Client;
@@ -455,5 +458,223 @@ class GstAndZohoFlowTest extends TestCase
 
         $this->assertCount(1, $rec['zoho_advances_missing_tax']);
         $this->assertSame('Z_ADV_2', $rec['zoho_advances_missing_tax'][0]['payment_id']);
+    }
+
+    public function test_update_invoice_partial_adjustment_preserves_items_payments_and_advances(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Test',
+            'email' => 'admin-mcp@example.com',
+            'password' => bcrypt('password'),
+            'role' => 'admin',
+        ]);
+
+        $caUser = User::create([
+            'name' => 'CA ReadOnly Test',
+            'email' => 'ca-mcp@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_CA,
+        ]);
+
+        $advance = app(AdvanceService::class)->createAdvance([
+            'customer_name' => 'Partial Edit Guest',
+            'amount' => 1050.00,
+            'date' => '2026-12-20',
+            'booking_date' => '2026-12-25',
+            'payment_method_id' => $this->bankAccount->id,
+            'gst_rate_id' => $this->gst5->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+
+        $invoice = app(InvoiceService::class)->createInvoice([
+            'invoice_date' => '2026-12-25',
+            'check_in_date' => '2026-12-25',
+            'check_out_date' => '2026-12-26',
+            'client_name' => 'Partial Edit Guest',
+            'applied_advance_ids' => [$advance->id],
+            'payment_amount' => 500.00,
+            'payment_method_id' => $this->cashAccount->id,
+            'payment_date' => '2026-12-25',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2095.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        $subsequentPayment = app(InvoiceService::class)->addPayment($invoice, [
+            'amount' => 200.00,
+            'payment_date' => '2026-12-26',
+            'payment_method_id' => $this->bankAccount->id,
+            'notes' => 'Follow-up UPI',
+        ]);
+
+        $originalItemId = $invoice->items->first()->id;
+        $invoice->update(['zoho_invoice_id' => 'Z_INV_999']);
+
+        // Read-only user must be blocked
+        AimsServer::actingAs($caUser, 'api')
+            ->tool(UpdateInvoiceTool::class, [
+                'invoice_number' => $invoice->invoice_number,
+                'adjustment' => 0.25,
+            ])
+            ->assertHasErrors();
+
+        // Admin updates only adjustment
+        $response = AimsServer::actingAs($admin, 'api')
+            ->tool(UpdateInvoiceTool::class, [
+                'invoice_number' => $invoice->invoice_number,
+                'adjustment' => 0.25,
+            ]);
+
+        $response->assertOk()
+            ->assertSee('Z_INV_999')
+            ->assertSee('2200');
+
+        $invoice->refresh()->load(['items', 'payments', 'advances']);
+        $this->assertEquals(0.25, (float) $invoice->adjustment);
+        $this->assertEquals(2095.00, (float) $invoice->taxable_amount);
+        $this->assertEquals(104.76, (float) $invoice->gst_amount);
+        $this->assertEquals(2200.01, (float) $invoice->total_amount);
+        // Balance due = 2200.01 - 1050.00 (advance) - 500.00 (initial) - 200.00 (subsequent) = 450.01
+        $this->assertEquals(450.01, (float) $invoice->balance_due);
+        $this->assertCount(1, $invoice->items);
+        $this->assertSame($originalItemId, $invoice->items->first()->id);
+        $this->assertEquals(500.00, (float) $invoice->payment_amount);
+        $this->assertSame($this->cashAccount->id, (int) $invoice->payment_method_id);
+        $this->assertSame('2026-12-25', $invoice->payment_date);
+        $this->assertCount(1, $invoice->payments);
+        $this->assertSame($subsequentPayment->id, $invoice->payments->first()->id);
+        $this->assertCount(1, $invoice->advances);
+        $this->assertSame($advance->id, $invoice->advances->first()->id);
+        $this->assertTrue((bool) $invoice->advances->first()->is_consumed);
+
+        // Zero adjustment must also apply (not ignored as falsy)
+        AimsServer::actingAs($admin, 'api')
+            ->tool(UpdateInvoiceTool::class, [
+                'invoice_id' => $invoice->id,
+                'adjustment' => 0,
+            ])
+            ->assertOk();
+
+        $invoice->refresh();
+        $this->assertEquals(0.0, (float) $invoice->adjustment);
+        $this->assertEquals(2199.76, (float) $invoice->total_amount);
+    }
+
+    public function test_mcp_update_invoices_batch_updates_atomically_and_rolls_back_on_error(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Batch',
+            'email' => 'admin-batch@example.com',
+            'password' => bcrypt('password'),
+            'role' => 'admin',
+        ]);
+
+        $invoiceService = app(InvoiceService::class);
+
+        $inv1 = $invoiceService->createInvoice([
+            'invoice_date' => '2026-12-25',
+            'client_name' => 'Batch Guest 1',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2095.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        $inv2 = $invoiceService->createInvoice([
+            'invoice_date' => '2026-12-25',
+            'client_name' => 'Batch Guest 2',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 1000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        AimsServer::actingAs($admin, 'api')
+            ->tool(UpdateInvoicesTool::class, [
+                'invoices' => [
+                    ['invoice_number' => $inv1->invoice_number, 'adjustment' => 0.24],
+                    ['invoice_id' => $inv2->id, 'adjustment' => -0.50],
+                ],
+            ])
+            ->assertOk()
+            ->assertSee($inv1->invoice_number)
+            ->assertSee($inv2->invoice_number);
+
+        $inv1->refresh();
+        $inv2->refresh();
+        $this->assertEquals(0.24, (float) $inv1->adjustment);
+        $this->assertEquals(2200.00, (float) $inv1->total_amount);
+        $this->assertEquals(-0.50, (float) $inv2->adjustment);
+        $this->assertEquals(1049.50, (float) $inv2->total_amount);
+
+        // One invalid entry in the batch must abort without modifying the valid invoice
+        AimsServer::actingAs($admin, 'api')
+            ->tool(UpdateInvoicesTool::class, [
+                'invoices' => [
+                    ['invoice_number' => $inv1->invoice_number, 'adjustment' => 5.00],
+                    ['invoice_number' => 'INV-DOES-NOT-EXIST', 'adjustment' => 1.00],
+                ],
+            ])
+            ->assertHasErrors();
+
+        $inv1->refresh();
+        $this->assertEquals(0.24, (float) $inv1->adjustment);
+        $this->assertEquals(2200.00, (float) $inv1->total_amount);
+    }
+
+    public function test_web_invoice_update_delegates_cleanly(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Web Edit',
+            'email' => 'admin-web-edit@example.com',
+            'password' => bcrypt('password'),
+            'role' => 'admin',
+        ]);
+
+        $invoice = app(InvoiceService::class)->createInvoice([
+            'invoice_date' => '2026-12-25',
+            'check_in_date' => '2026-12-25',
+            'check_out_date' => '2026-12-26',
+            'client_name' => 'Web Edit Guest',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        $this->actingAs($admin)
+            ->put("/invoices/{$invoice->id}", [
+                'invoice_date' => '2026-12-25',
+                'check_in_date' => '2026-12-25',
+                'check_out_date' => '2026-12-26',
+                'client_name' => 'Web Edit Guest',
+                'customer_notes' => 'Updated via form',
+                'adjustment' => 10.00,
+                'payment_amount' => 500.00,
+                'payment_method_id' => $this->cashAccount->id,
+                'payment_date' => '2026-12-25',
+                'items' => [[
+                    'room_id' => $this->room->id,
+                    'nights' => 1,
+                    'base_rate' => 2000.00,
+                    'gst_rate_id' => $this->gst5->id,
+                ]],
+            ])
+            ->assertRedirect(route('invoices.index'));
+
+        $invoice->refresh();
+        $this->assertEquals(10.00, (float) $invoice->adjustment);
+        $this->assertEquals(2110.00, (float) $invoice->total_amount);
+        $this->assertEquals(1610.00, (float) $invoice->balance_due);
+        $this->assertSame('Updated via form', $invoice->customer_notes);
     }
 }

@@ -3,17 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Invoice;
-use App\Models\InvoiceItem;
 use App\Models\Client;
 use App\Models\Room;
 use App\Models\GstRate;
 use App\Models\Account;
-use App\Models\EventLog;
 use App\Services\InvoiceService;
 use App\Services\ZohoBooksService;
-use App\Support\IndianMoney;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Throwable;
 
 class InvoiceController extends Controller
@@ -260,143 +257,13 @@ class InvoiceController extends Controller
             'applied_advance_ids.*' => 'exists:advances,id',
         ]);
 
-        DB::transaction(function () use ($validated, $invoice, $request) {
-            $clientObj = !empty($validated['client_id']) ? Client::find($validated['client_id']) : null;
-            $isInterState = IndianMoney::isInterState($clientObj?->gst_number);
+        $validated['applied_advance_ids'] = $validated['applied_advance_ids'] ?? [];
 
-            $invoice->update([
-                'invoice_date' => $validated['invoice_date'],
-                'check_in_date' => $validated['check_in_date'] ?? null,
-                'check_out_date' => $validated['check_out_date'] ?? null,
-                'client_id' => !empty($validated['client_id']) ? $validated['client_id'] : null,
-                'client_name' => !empty($validated['client_id']) ? null : ($validated['client_name'] ?? null),
-                'customer_notes' => $validated['customer_notes'],
-                'source' => isset($validated['source']) && trim((string) $validated['source']) !== '' ? trim((string) $validated['source']) : null,
-                'advance_paid' => (float) ($validated['advance_paid'] ?? 0),
-                'payment_method_id' => $validated['payment_method_id'],
-                'split_payment_amount' => !empty($validated['split_payment_amount']) ? (float)$validated['split_payment_amount'] : null,
-                'split_payment_method_id' => $validated['split_payment_method_id'] ?? null,
-                'adjustment' => (float) ($validated['adjustment'] ?? 0),
-            ]);
-
-            // Clear old items
-            $invoice->items()->delete();
-
-            $totalTaxable = 0;
-            $totalGst = 0;
-            $totalIgst = 0;
-
-            foreach ($validated['items'] as $itemData) {
-                $baseAmount = $itemData['nights'] * $itemData['base_rate'];
-                $discountAmount = 0;
-                
-                if (!empty($itemData['discount_type']) && !empty($itemData['discount_value'])) {
-                    if ($itemData['discount_type'] == 'percentage') {
-                        $discountAmount = $baseAmount * ($itemData['discount_value'] / 100);
-                    } else {
-                        $discountAmount = $itemData['discount_value'];
-                    }
-                }
-
-                $taxableAmount = round(max(0.0, $baseAmount - $discountAmount), 2);
-                $gstRate = GstRate::find($itemData['gst_rate_id']);
-                $gstPercentage = $gstRate ? (float) $gstRate->rate_percentage : 0.0;
-
-                if ($isInterState) {
-                    $cgst = 0.0;
-                    $sgst = 0.0;
-                    $igst = round($taxableAmount * ($gstPercentage / 100), 2);
-                    $gstAmount = $igst;
-                } else {
-                    $halfPercentage = $gstPercentage / 2;
-                    $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
-                    $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
-                    $igst = 0.0;
-                    $gstAmount = round($cgst + $sgst, 2);
-                }
-                $totalItemAmount = round($taxableAmount + $gstAmount, 2);
-
-                $totalTaxable += $taxableAmount;
-                $totalGst += $gstAmount;
-                $totalIgst += $igst;
-
-                InvoiceItem::create([
-                    'invoice_id' => $invoice->id,
-                    'room_id' => $itemData['room_id'],
-                    'nights' => $itemData['nights'],
-                    'base_rate' => $itemData['base_rate'],
-                    'gst_rate_id' => $itemData['gst_rate_id'],
-                    'discount_type' => $itemData['discount_type'] ?? null,
-                    'discount_value' => $itemData['discount_value'] ?? null,
-                    'amount' => $taxableAmount,
-                    'cgst' => $cgst,
-                    'sgst' => $sgst,
-                    'igst' => $igst,
-                    'total' => $totalItemAmount,
-                ]);
-            }
-
-            $adjustment = (float) ($validated['adjustment'] ?? 0);
-            $totalAmount = $totalTaxable + $totalGst + $adjustment;
-            
-            $paymentAmount = (float)($validated['payment_amount'] ?? 0);
-            $splitPaymentAmount = (float)($validated['split_payment_amount'] ?? 0);
-            
-            $totalPayments = $invoice->payments()->sum('amount');
-            $balanceDue = max(0, $totalAmount - (float)($validated['advance_paid'] ?? 0) - $paymentAmount - $splitPaymentAmount - $totalPayments);
-
-            $invoice->update([
-                'taxable_amount' => $totalTaxable,
-                'gst_amount' => $totalGst,
-                'igst_amount' => $totalIgst,
-                'total_amount' => $totalAmount,
-                'balance_due' => $balanceDue,
-                'payment_amount' => $paymentAmount,
-                'payment_date' => ($paymentAmount > 0 || $splitPaymentAmount > 0)
-                    ? (!empty($validated['payment_date']) ? $validated['payment_date'] : $validated['invoice_date'])
-                    : null,
-            ]);
-
-            // Track any already-synced Zoho advances removed from this invoice for audit visibility
-            $newAdvanceIds = array_map('intval', $validated['applied_advance_ids'] ?? []);
-            $previouslyApplied = \App\Models\Advance::where('invoice_id', $invoice->id)->get();
-            foreach ($previouslyApplied as $prevAdv) {
-                if (!empty($prevAdv->zoho_applied_at) && !in_array((int) $prevAdv->id, $newAdvanceIds, true)) {
-                    EventLog::record(
-                        'zoho',
-                        'warning',
-                        'zoho.advance.unlinked_after_apply',
-                        sprintf(
-                            'Advance %s was unlinked from invoice %s after already being applied in Zoho Books. Verify Zoho manually.',
-                            $prevAdv->receipt_number ?: "#{$prevAdv->id}",
-                            $invoice->invoice_number
-                        ),
-                        'invoice',
-                        $invoice->id,
-                        $invoice->invoice_number,
-                        ['advance_id' => $prevAdv->id, 'zoho_payment_id' => $prevAdv->zoho_payment_id]
-                    );
-                }
-            }
-
-            // Reset previously applied advances for this invoice
-            \App\Models\Advance::where('invoice_id', $invoice->id)
-                ->update([
-                    'is_consumed' => false,
-                    'status' => 'active',
-                    'invoice_id' => null
-                ]);
-
-            // Mark newly applied advances as consumed
-            if (!empty($newAdvanceIds)) {
-                \App\Models\Advance::whereIn('id', $newAdvanceIds)
-                    ->update([
-                        'is_consumed' => true,
-                        'status' => 'consumed',
-                        'invoice_id' => $invoice->id
-                    ]);
-            }
-        });
+        try {
+            $this->invoiceService->updateInvoice($invoice, $validated);
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['applied_advance_ids' => $e->getMessage()]);
+        }
 
         return redirect()->route('invoices.index')->with('success', 'Invoice updated successfully.');
     }
