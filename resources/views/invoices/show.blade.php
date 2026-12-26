@@ -285,7 +285,7 @@
                     <tr style="border-bottom:1px solid var(--border-color)">
                         <td style="padding:10px 12px">
                             <span style="font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--accent)">{{ $adv->receipt_number ?: 'ADV-' . $adv->id }}</span>
-                            <div style="font-size:12px; color:var(--text-muted)">{{ \Carbon\Carbon::parse($adv->date)->format('d M Y') }}@if($adv->gst_amount > 0) · incl. ₹{{ number_format($adv->gst_amount, 2) }} GST@endif</div>
+                            <div style="font-size:12px; color:var(--text-muted)">{{ \Carbon\Carbon::parse($adv->date)->format('d M Y') }}@if($adv->gst_amount > 0) · incl. ₹{{ number_format($adv->gst_amount, 2) }} GST @endif</div>
                         </td>
                         <td style="padding:10px 12px">{{ $adv->paymentMethod->name ?? 'N/A' }}</td>
                         <td style="padding:10px 12px">
