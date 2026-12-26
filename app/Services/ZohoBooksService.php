@@ -738,23 +738,32 @@ class ZohoBooksService
      */
     public function syncAdvance(Advance $advance): Advance
     {
+        $advance->refresh();
         if (!empty($advance->zoho_payment_id)) {
             return $advance->fresh(['client', 'gstRate', 'paymentMethod', 'rooms']);
         }
 
-        $advance->load(['client', 'gstRate', 'paymentMethod', 'rooms']);
-        $label = $advance->receipt_number ?: "Advance #{$advance->id}";
+        // Guard against concurrent double-click / auto-sync + manual sync races creating duplicate Zoho advances.
+        $lock = Cache::lock('zoho_sync_advance_' . $advance->id, 30);
+        if (!$lock->get()) {
+            throw new RuntimeException("Advance #{$advance->id} is already syncing to Zoho Books. Please wait a moment and refresh.");
+        }
 
         try {
+            $advance->refresh();
+            if (!empty($advance->zoho_payment_id)) {
+                return $advance->fresh(['client', 'gstRate', 'paymentMethod', 'rooms']);
+            }
+
+            $advance->load(['client', 'gstRate', 'paymentMethod', 'rooms']);
+            $label = $advance->receipt_number ?: "Advance #{$advance->id}";
+
             if (!$advance->payment_method_id) {
                 throw new RuntimeException("{$label} ({$advance->customer_name}) has no Payment Method account selected. Edit the advance to select an account and retry Zoho sync.");
             }
 
             [$zohoAccountId, $paymentMode] = $this->resolvePaymentAccountAndMode((int) $advance->payment_method_id);
             $customerId = $this->resolveCustomerIdForClient($advance->client_id ? (int) $advance->client_id : null);
-
-            // Zoho Books India expects exact label 'UPI' for custom UPI mode; lowercase 'upi' can fall back to 'check'.
-            $effectivePaymentMode = strcasecmp($paymentMode, 'upi') === 0 ? 'UPI' : $paymentMode;
 
             $zohoTaxId = null;
             if ($advance->gstRate && (float) $advance->gstRate->rate_percentage > 0) {
@@ -775,7 +784,7 @@ class ZohoBooksService
 
             $payload = [
                 'customer_id' => $customerId,
-                'payment_mode' => $effectivePaymentMode,
+                'payment_mode' => $paymentMode,
                 'account_id' => $zohoAccountId,
                 'amount' => round((float) $advance->amount, 2),
                 'date' => $advance->date,
@@ -819,7 +828,7 @@ class ZohoBooksService
                 "{$label} ({$advance->customer_name})",
                 [
                     'zoho_payment_id' => $paymentId,
-                    'payment_mode_sent' => $effectivePaymentMode,
+                    'payment_mode_sent' => $paymentMode,
                     'payment_mode_saved' => $returnedPaymentMode,
                     'account_zoho_payment_mode' => $advance->paymentMethod?->zoho_payment_mode,
                     'amount' => round((float) $advance->amount, 2),
@@ -833,6 +842,7 @@ class ZohoBooksService
 
             return $advance->fresh(['client', 'gstRate', 'paymentMethod', 'rooms']);
         } catch (Throwable $e) {
+            $label = $advance->receipt_number ?: "Advance #{$advance->id}";
             $advance->update([
                 'zoho_sync_error' => Str::limit($e->getMessage(), 1000),
             ]);
@@ -854,6 +864,8 @@ class ZohoBooksService
             );
 
             throw $e;
+        } finally {
+            $lock->release();
         }
     }
 
@@ -1451,7 +1463,14 @@ class ZohoBooksService
         }
 
         $isCash = preg_match('/cash/i', (string) $account->name) === 1;
-        $mode = $account->zoho_payment_mode ?: ($isCash ? 'cash' : 'upi');
+        $rawMode = $account->zoho_payment_mode ?: ($isCash ? 'cash' : 'upi');
+
+        // Match Zoho Books India's exact UI payment mode labels so records don't visually fall back to Cheque.
+        $mode = match (strtolower(trim((string) $rawMode))) {
+            'upi' => 'UPI',
+            'cash' => 'Cash',
+            default => (string) $rawMode,
+        };
 
         return [(string) $account->zoho_account_id, $mode];
     }
