@@ -40,4 +40,33 @@ class Advance extends Model
     {
         return $this->belongsTo(Account::class, 'payment_method_id');
     }
+
+    public function isCancelled(): bool
+    {
+        return ($this->status ?? 'active') === 'cancelled';
+    }
+
+    public function roomNumbersLabel(): string
+    {
+        $numbers = $this->rooms->pluck('room_number')->filter()->implode(', ');
+
+        return $numbers !== '' ? $numbers : ($this->room?->room_number ?? 'N/A');
+    }
+
+    public function whatsappPhone(): ?string
+    {
+        $raw = trim((string) ($this->guest_phone ?? ''));
+        if ($raw === '') {
+            $raw = trim((string) ($this->client?->phone ?? ''));
+        }
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        if ($digits === '') {
+            return null;
+        }
+        if (strlen($digits) === 10) {
+            return '91' . $digits;
+        }
+
+        return $digits;
+    }
 }

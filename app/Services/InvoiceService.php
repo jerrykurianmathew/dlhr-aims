@@ -45,10 +45,13 @@ class InvoiceService
             if ($appliedAdvanceIds !== []) {
                 $advances = Advance::whereIn('id', $appliedAdvanceIds)
                     ->where('is_consumed', false)
+                    ->where(function ($q) {
+                        $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+                    })
                     ->get();
 
                 if ($advances->count() !== count($appliedAdvanceIds)) {
-                    throw new InvalidArgumentException('One or more selected advances do not exist or have already been consumed.');
+                    throw new InvalidArgumentException('One or more selected advances do not exist, have been cancelled, or have already been consumed.');
                 }
 
                 $advancePaid = (float) $advances->sum('amount');
@@ -94,14 +97,16 @@ class InvoiceService
                         : $discountValue;
                 }
 
-                $taxableAmount = max(0.0, $baseAmount - $discountAmount);
+                $taxableAmount = round(max(0.0, $baseAmount - $discountAmount), 2);
                 $gstRate = GstRate::findOrFail($itemData['gst_rate_id']);
                 $gstPercentage = (float) $gstRate->rate_percentage;
+                $halfPercentage = $gstPercentage / 2;
 
-                $gstAmount = $taxableAmount * ($gstPercentage / 100);
-                $cgst = $gstAmount / 2;
-                $sgst = $gstAmount / 2;
-                $totalItemAmount = $taxableAmount + $gstAmount;
+                // Round CGST and SGST per line identically to Zoho Books India tax_group rounding
+                $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                $gstAmount = round($cgst + $sgst, 2);
+                $totalItemAmount = round($taxableAmount + $gstAmount, 2);
 
                 $totalTaxable += $taxableAmount;
                 $totalGst += $gstAmount;
@@ -142,6 +147,7 @@ class InvoiceService
             if ($appliedAdvanceIds !== []) {
                 Advance::whereIn('id', $appliedAdvanceIds)->update([
                     'is_consumed' => true,
+                    'status' => 'consumed',
                     'invoice_id' => $invoice->id,
                 ]);
             }

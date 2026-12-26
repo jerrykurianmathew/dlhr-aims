@@ -98,9 +98,15 @@ class ReportService
             ->sum('gst_amount');
 
         $advanceGstReceived = (float) Advance::whereBetween('date', [$rangeStart, $rangeEnd])
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+            })
             ->sum('gst_amount');
 
         $advanceGstAdjusted = (float) Advance::whereNotNull('invoice_id')
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+            })
             ->whereHas('invoice', function ($query) use ($rangeStart, $rangeEnd) {
                 $query->whereBetween('invoice_date', [$rangeStart, $rangeEnd]);
             })
@@ -122,6 +128,9 @@ class ReportService
         $invoiceCashCollected = $checkoutCash + $subsequentCash;
 
         $totalAdvances = (float) Advance::whereBetween('date', [$rangeStart, $rangeEnd])
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+            })
             ->sum('amount');
 
         $totalExpenses = (float) Expense::whereBetween('date', [$rangeStart, $rangeEnd])
@@ -146,6 +155,9 @@ class ReportService
         $cashAccountIds = Account::whereRaw('LOWER(name) LIKE ?', ['%cash%'])->pluck('id')->toArray();
 
         $cashAdvances = (float) Advance::whereBetween('date', [$rangeStart, $rangeEnd])
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+            })
             ->whereIn('payment_method_id', $cashAccountIds)
             ->sum('amount');
 

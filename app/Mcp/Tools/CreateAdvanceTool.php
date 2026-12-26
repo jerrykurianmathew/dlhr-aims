@@ -39,6 +39,9 @@ class CreateAdvanceTool extends AimsTool
                 ->description('Array of room numbers such as ["101", "102"] (provide either room_numbers or room_ids).'),
             'date' => $schema->string()->description('Date advance was received in YYYY-MM-DD format (defaults to today).'),
             'booking_date' => $schema->string()->description('Optional check-in / booking date in YYYY-MM-DD format.'),
+            'check_out_date' => $schema->string()->description('Optional check-out date in YYYY-MM-DD format (used by the Room Availability Calendar).'),
+            'guest_phone' => $schema->string()->max(30)->description('Optional guest phone number for WhatsApp sharing.'),
+            'notes' => $schema->string()->max(1000)->description('Optional booking notes or reference.'),
             'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID (or use payment_method).'),
             'payment_method' => $schema->string()->max(255)->description('Optional payment account name such as "Cash", "UPI", or "Bank".'),
         ];
@@ -67,6 +70,9 @@ class CreateAdvanceTool extends AimsTool
             'room_numbers.*' => ['string', 'max:50'],
             'date' => ['required', 'date_format:Y-m-d'],
             'booking_date' => ['nullable', 'date_format:Y-m-d'],
+            'check_out_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:booking_date'],
+            'guest_phone' => ['nullable', 'string', 'max:30'],
+            'notes' => ['nullable', 'string', 'max:1000'],
             'payment_method_id' => ['nullable', 'integer', 'exists:accounts,id'],
             'payment_method' => ['nullable', 'string', 'max:255'],
         ]);
@@ -122,6 +128,10 @@ class CreateAdvanceTool extends AimsTool
                 'gst_amount' => $advance->gst_amount !== null ? round((float) $advance->gst_amount, 2) : null,
                 'date' => $advance->date,
                 'booking_date' => $advance->booking_date,
+                'check_out_date' => $advance->check_out_date,
+                'guest_phone' => $advance->guest_phone,
+                'notes' => $advance->notes,
+                'status' => $advance->status ?? ($advance->is_consumed ? 'consumed' : 'active'),
                 'payment_method_id' => $advance->payment_method_id,
                 'payment_method' => $advance->paymentMethod?->name,
                 'rooms' => $advance->rooms->map(fn ($r) => [

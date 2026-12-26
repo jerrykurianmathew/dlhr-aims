@@ -9,14 +9,24 @@ use App\Http\Controllers\ClientController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\AdvanceController;
+use App\Http\Controllers\BookingCalendarController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\ZohoReconcileController;
 use App\Http\Controllers\ZohoSettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return redirect()->route('login');
 });
+
+// Signed public PDF links for WhatsApp sharing (no login required, protected by HMAC signature)
+Route::get('invoices/{invoice}/pdf/public', [InvoiceController::class, 'downloadPublic'])
+    ->middleware('signed')
+    ->name('invoices.pdf.public');
+Route::get('advances/{advance}/receipt/public', [AdvanceController::class, 'downloadReceiptPublic'])
+    ->middleware('signed')
+    ->name('advances.receipt.public');
 
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified'])
@@ -59,7 +69,12 @@ Route::middleware('auth')->group(function () {
         // Advances write
         Route::post('advances/bulk-delete', [AdvanceController::class, 'bulkDelete'])->name('advances.bulk-delete');
         Route::post('advances/{advance}/sync-zoho', [AdvanceController::class, 'syncZoho'])->name('advances.sync-zoho');
+        Route::post('advances/{advance}/cancel', [AdvanceController::class, 'cancel'])->name('advances.cancel');
         Route::resource('advances', AdvanceController::class)->except(['index', 'show']);
+
+        // Zoho bulk sync & manual invoice link
+        Route::post('zoho/sync-pending', [ZohoReconcileController::class, 'syncPending'])->name('zoho.sync-pending');
+        Route::post('zoho/invoices/{invoice}/link', [ZohoReconcileController::class, 'linkInvoice'])->name('zoho.invoices.link');
     });
 
     // Read-Only Operational Routes (Accessible by Admin, Manager, and CA)
@@ -71,13 +86,15 @@ Route::middleware('auth')->group(function () {
     Route::get('expenses', [ExpenseController::class, 'index'])->name('expenses.index');
     Route::get('advances', [AdvanceController::class, 'index'])->name('advances.index');
     Route::get('advances/{advance}/receipt', [AdvanceController::class, 'downloadReceipt'])->name('advances.receipt');
+    Route::get('bookings/calendar', [BookingCalendarController::class, 'index'])->name('bookings.calendar');
     Route::get('clients', [ClientController::class, 'index'])->name('clients.index');
     Route::get('rooms', [RoomController::class, 'index'])->name('rooms.index');
 
-    // Reports & CA Exports (Admin & CA only — Manager has no access to reports/totals)
+    // Reports, Zoho Reconciliation & CA Exports (Admin & CA only — Manager has no access to reports/totals)
     Route::middleware('role:admin,ca')->group(function () {
         Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
         Route::get('reports/export/{type}', [ReportController::class, 'exportCsv'])->name('reports.export');
+        Route::get('zoho/reconcile', [ZohoReconcileController::class, 'index'])->name('zoho.reconcile');
     });
 
     // Settings & Profile

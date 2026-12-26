@@ -12,45 +12,75 @@ jobs:
     steps:
       - name: Get latest code
         uses: actions/checkout@v4
-      
+
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-      
+
       - name: Install Dependencies
         run: composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist --optimize-autoloader
-        
+
+      - name: Lint PHP & Compiled Blade Views
+        run: |
+          set -e
+          find app routes config database -name '*.php' -print0 | xargs -0 -n1 php -l
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+            php artisan key:generate --ansi
+          fi
+          php artisan view:cache
+          find storage/framework/views -name '*.php' -print0 | xargs -0 -n1 php -l
+          php artisan view:clear
+
+      - name: Run Automated Tests
+        run: |
+          rm -f bootstrap/cache/config.php
+          ./vendor/bin/phpunit
+
       - name: Compile frontend assets (NPM)
         run: |
           npm install
           npm run build
-          
+
       - name: Prepare Deployment Package
         run: |
-          # Create an unzip script that will extract the project and delete itself
+          # Create an unzip script that extracts, clears stale caches, and deletes itself
           cat << 'EOF' > extract_build.php
           <?php
           $zip = new ZipArchive;
           if ($zip->open('deploy.zip') === TRUE) {
               $zip->extractTo('./');
               $zip->close();
-              echo 'Extracted successfully.';
-              unlink('deploy.zip');
-              unlink(__FILE__);
+              $cleared = 0;
+              foreach (glob(__DIR__ . '/storage/framework/views/*.php') ?: [] as $viewFile) {
+                  if (@unlink($viewFile)) {
+                      $cleared++;
+                  }
+              }
+              foreach (glob(__DIR__ . '/bootstrap/cache/routes-*.php') ?: [] as $routeCache) {
+                  @unlink($routeCache);
+              }
+              @unlink(__DIR__ . '/bootstrap/cache/config.php');
+              if (function_exists('opcache_reset')) {
+                  @opcache_reset();
+              }
+              echo "Extracted successfully. Cleared {$cleared} cached views.";
+              @unlink('deploy.zip');
+              @unlink(__FILE__);
           } else {
               echo 'Failed to extract.';
               http_response_code(500);
           }
           ?>
           EOF
-          
+
           # Remove files we don't want to upload
-          rm -rf .git node_modules tests database/database.sqlite
-          
+          rm -rf .git node_modules tests database/database.sqlite .env
+
           # Zip everything
           zip -qq -r deploy.zip .
-          
+
           # Create a clean directory for just the files we want to upload
           mkdir ftp_upload
           mv deploy.zip ftp_upload/
@@ -68,7 +98,6 @@ jobs:
       - name: Extract on Server
         run: |
           echo "Triggering extraction on server..."
-          # Save the body to response.txt so we can print it on error
           HTTP_STATUS=$(curl -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" -s -w "%{http_code}" -o response.txt https://aims.dreamlandhillresidency.com/extract_build.php)
           if [ "$HTTP_STATUS" -ne 200 ]; then
             echo "Failed to extract on server. HTTP Status: $HTTP_STATUS"
@@ -76,4 +105,6 @@ jobs:
             cat response.txt
             exit 1
           fi
+          cat response.txt
+          echo ""
           echo "Extraction successful!"

@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Advance;
 use App\Models\Client;
+use App\Models\EventLog;
 use App\Models\GstRate;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class AdvanceService
 {
@@ -78,13 +80,18 @@ class AdvanceService
                 'receipt_number' => $data['receipt_number'] ?? $this->generateNextReceiptNumber(),
                 'date' => $data['date'],
                 'booking_date' => $data['booking_date'] ?? null,
+                'check_out_date' => $data['check_out_date'] ?? null,
                 'client_id' => $clientId,
                 'customer_name' => $customerName,
+                'guest_phone' => isset($data['guest_phone']) && trim((string) $data['guest_phone']) !== '' ? trim((string) $data['guest_phone']) : null,
+                'notes' => isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null,
                 'amount' => $amount,
                 'gst_rate_id' => $gstRateId,
                 'taxable_amount' => $breakdown['taxable_amount'],
                 'gst_amount' => $breakdown['gst_amount'],
                 'payment_method_id' => $data['payment_method_id'] ?? null,
+                'status' => 'active',
+                'is_consumed' => false,
             ]);
 
             $advance->rooms()->sync(array_map('intval', $data['room_ids']));
@@ -121,8 +128,11 @@ class AdvanceService
                 'receipt_number' => $advance->receipt_number ?: $this->generateNextReceiptNumber(),
                 'date' => $data['date'],
                 'booking_date' => $data['booking_date'] ?? null,
+                'check_out_date' => $data['check_out_date'] ?? null,
                 'client_id' => $clientId,
                 'customer_name' => $customerName,
+                'guest_phone' => isset($data['guest_phone']) && trim((string) $data['guest_phone']) !== '' ? trim((string) $data['guest_phone']) : null,
+                'notes' => isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null,
                 'amount' => $amount,
                 'gst_rate_id' => $gstRateId,
                 'taxable_amount' => $breakdown['taxable_amount'],
@@ -131,6 +141,61 @@ class AdvanceService
             ]);
 
             $advance->rooms()->sync(array_map('intval', $data['room_ids']));
+
+            return $advance->fresh(['rooms', 'paymentMethod', 'client', 'gstRate']);
+        });
+    }
+
+    /**
+     * Cancel an unconsumed booking advance (for no-shows/refunds). Optionally warns if already synced to Zoho Books.
+     */
+    public function cancelAdvance(Advance $advance, ?string $reason = null, bool $deleteInZoho = false): Advance
+    {
+        if ($advance->is_consumed || ($advance->status ?? 'active') === 'consumed') {
+            throw new InvalidArgumentException('Cannot cancel an advance that has already been applied to an invoice.');
+        }
+
+        if ($deleteInZoho && !empty($advance->zoho_payment_id)) {
+            $this->zohoBooksService->deleteCustomerPayment((string) $advance->zoho_payment_id);
+        }
+
+        return DB::transaction(function () use ($advance, $reason, $deleteInZoho): Advance {
+            $noteParts = array_filter([
+                trim((string) ($advance->notes ?? '')),
+                'Cancelled on ' . date('Y-m-d') . ($reason ? ': ' . trim($reason) : ''),
+            ]);
+
+            $updates = [
+                'status' => 'cancelled',
+                'is_consumed' => false,
+                'cancelled_at' => now(),
+                'notes' => implode("\n", $noteParts),
+            ];
+
+            if ($deleteInZoho) {
+                $updates['zoho_payment_id'] = null;
+                $updates['zoho_synced_at'] = null;
+                $updates['zoho_sync_error'] = null;
+            }
+
+            $advance->update($updates);
+
+            $label = $advance->receipt_number ?: "Advance #{$advance->id}";
+            $hasZoho = !empty($advance->zoho_payment_id) && !$deleteInZoho;
+            EventLog::record(
+                'system',
+                $hasZoho ? 'warning' : 'info',
+                'advance.cancelled',
+                "Cancelled {$label} ({$advance->customer_name})." . ($hasZoho ? ' Note: verify/refund the existing advance payment in Zoho Books.' : ''),
+                'advance',
+                $advance->id,
+                "{$label} ({$advance->customer_name})",
+                [
+                    'reason' => $reason,
+                    'deleted_in_zoho' => $deleteInZoho,
+                    'zoho_payment_id' => $advance->zoho_payment_id,
+                ]
+            );
 
             return $advance->fresh(['rooms', 'paymentMethod', 'client', 'gstRate']);
         });

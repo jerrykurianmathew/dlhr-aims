@@ -58,9 +58,21 @@
                 </div>
 
                 <div style="display:flex; flex-direction:column; gap:8px">
-                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Booking Date</label>
+                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Check-in / Booking Date</label>
                     <input type="date" name="booking_date" value="{{ old('booking_date') }}" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
                     @error('booking_date') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:8px">
+                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Check-out Date <span style="font-weight:400">(for calendar)</span></label>
+                    <input type="date" name="check_out_date" value="{{ old('check_out_date') }}" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                    @error('check_out_date') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:8px">
+                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Guest Phone <span style="font-weight:400">(for WhatsApp)</span></label>
+                    <input type="text" name="guest_phone" value="{{ old('guest_phone') }}" placeholder="e.g. 9876543210" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                    @error('guest_phone') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
                 </div>
 
                 <div style="display:flex; flex-direction:column; gap:8px">
@@ -139,6 +151,12 @@
                     <input type="text" name="customer_name" x-model="customerName" required placeholder="Customer's full name" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
                     @error('customer_name') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
                 </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:8px">
+                <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Notes <span style="font-weight:400">(optional)</span></label>
+                <textarea name="notes" rows="2" placeholder="Driver contact, special requests, payment reference..." style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">{{ old('notes') }}</textarea>
+                @error('notes') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
             </div>
 
             <div style="margin-top:10px; padding-top:24px; border-top:1px solid var(--border-color); display:flex; justify-content:flex-end; gap:12px">

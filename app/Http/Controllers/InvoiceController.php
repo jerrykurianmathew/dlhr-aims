@@ -54,15 +54,18 @@ class InvoiceController extends Controller
     }
 
 
-    public function create()
+    public function create(Request $request)
     {
         $clients = Client::all();
         $rooms = Room::where('status', 'available')->get();
         $gstRates = GstRate::all();
         $accounts = Account::all();
-        
+
         $unconsumedAdvances = \App\Models\Advance::with('rooms:id')
             ->where('is_consumed', false)
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+            })
             ->get()
             ->map(function ($adv) {
                 return [
@@ -71,18 +74,51 @@ class InvoiceController extends Controller
                     'amount' => $adv->amount,
                     'taxable_amount' => $adv->taxable_amount,
                     'gst_amount' => $adv->gst_amount,
+                    'gst_rate_id' => $adv->gst_rate_id,
                     'client_id' => $adv->client_id,
                     'booking_date' => $adv->booking_date,
+                    'check_out_date' => $adv->check_out_date,
                     'room_ids' => $adv->rooms->pluck('id')->toArray(),
                     'customer_name' => $adv->customer_name,
                     'date' => $adv->date,
                 ];
             });
-        
+
+        $prefillAdvance = null;
+        if ($request->filled('advance_id')) {
+            $adv = \App\Models\Advance::with(['rooms', 'client'])
+                ->where('id', (int) $request->query('advance_id'))
+                ->where('is_consumed', false)
+                ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
+                ->first();
+
+            if ($adv) {
+                $nights = 1;
+                if ($adv->booking_date && $adv->check_out_date) {
+                    $diff = \Carbon\Carbon::parse($adv->booking_date)->diffInDays(\Carbon\Carbon::parse($adv->check_out_date), false);
+                    $nights = max(1, (int) $diff);
+                }
+
+                $prefillAdvance = [
+                    'id' => $adv->id,
+                    'client_id' => $adv->client_id,
+                    'customer_name' => $adv->customer_name,
+                    'check_in_date' => $adv->booking_date ?: date('Y-m-d'),
+                    'check_out_date' => $adv->check_out_date ?: '',
+                    'gst_rate_id' => $adv->gst_rate_id ?: ($gstRates->first()->id ?? ''),
+                    'rooms' => $adv->rooms->map(fn ($r) => [
+                        'room_id' => (string) $r->id,
+                        'base_rate' => (float) $r->base_rate,
+                        'nights' => $nights,
+                    ])->values()->all(),
+                ];
+            }
+        }
+
         // Generate a new invoice number (simple implementation)
         $invoiceNumber = $this->invoiceService->generateNextInvoiceNumber();
 
-        return view('invoices.create', compact('clients', 'rooms', 'gstRates', 'accounts', 'invoiceNumber', 'unconsumedAdvances'));
+        return view('invoices.create', compact('clients', 'rooms', 'gstRates', 'accounts', 'invoiceNumber', 'unconsumedAdvances', 'prefillAdvance'));
     }
 
     public function store(Request $request)
@@ -134,8 +170,10 @@ class InvoiceController extends Controller
         
         $unconsumedAdvances = \App\Models\Advance::with('rooms:id')
             ->where(function ($query) use ($invoice) {
-                $query->where('is_consumed', false)
-                      ->orWhere('invoice_id', $invoice->id);
+                $query->where(function ($q) {
+                    $q->where('is_consumed', false)
+                        ->where(fn ($sq) => $sq->whereNull('status')->orWhere('status', '!=', 'cancelled'));
+                })->orWhere('invoice_id', $invoice->id);
             })
             ->get()
             ->map(function ($adv) use ($invoice) {
@@ -217,14 +255,15 @@ class InvoiceController extends Controller
                     }
                 }
 
-                $taxableAmount = $baseAmount - $discountAmount;
+                $taxableAmount = round(max(0.0, $baseAmount - $discountAmount), 2);
                 $gstRate = GstRate::find($itemData['gst_rate_id']);
-                $gstPercentage = $gstRate ? $gstRate->rate_percentage : 0;
-                
-                $gstAmount = $taxableAmount * ($gstPercentage / 100);
-                $cgst = $gstAmount / 2;
-                $sgst = $gstAmount / 2;
-                $totalItemAmount = $taxableAmount + $gstAmount;
+                $gstPercentage = $gstRate ? (float) $gstRate->rate_percentage : 0.0;
+                $halfPercentage = $gstPercentage / 2;
+
+                $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                $gstAmount = round($cgst + $sgst, 2);
+                $totalItemAmount = round($taxableAmount + $gstAmount, 2);
 
                 $totalTaxable += $taxableAmount;
                 $totalGst += $gstAmount;
@@ -290,6 +329,7 @@ class InvoiceController extends Controller
             \App\Models\Advance::where('invoice_id', $invoice->id)
                 ->update([
                     'is_consumed' => false,
+                    'status' => 'active',
                     'invoice_id' => null
                 ]);
 
@@ -298,6 +338,7 @@ class InvoiceController extends Controller
                 \App\Models\Advance::whereIn('id', $newAdvanceIds)
                     ->update([
                         'is_consumed' => true,
+                        'status' => 'consumed',
                         'invoice_id' => $invoice->id
                     ]);
             }
@@ -308,17 +349,34 @@ class InvoiceController extends Controller
 
     public function destroy(Invoice $invoice)
     {
+        $zohoId = (string) ($invoice->zoho_invoice_id ?? '');
         $invoice->delete();
-        return redirect()->route('invoices.index')->with('success', 'Invoice deleted successfully.');
+
+        $msg = 'Invoice deleted successfully.';
+        if ($zohoId !== '') {
+            $msg .= " Note: Zoho invoice {$zohoId} still exists in Zoho Books — void/delete it there manually if needed.";
+        }
+
+        return redirect()->route('invoices.index')->with('success', $msg);
     }
 
     public function download(Invoice $invoice)
     {
+        return $this->renderInvoicePdf($invoice);
+    }
+
+    public function downloadPublic(Invoice $invoice)
+    {
+        return $this->renderInvoicePdf($invoice);
+    }
+
+    private function renderInvoicePdf(Invoice $invoice)
+    {
         $invoice->load(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances.gstRate', 'advances.paymentMethod']);
-        
+
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.pdf', compact('invoice'));
-        
-        return $pdf->download('Invoice_'.$invoice->invoice_number.'.pdf');
+
+        return $pdf->download('Invoice_' . $invoice->invoice_number . '.pdf');
     }
 
     public function bulkDelete(Request $request)

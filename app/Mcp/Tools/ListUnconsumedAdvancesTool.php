@@ -51,6 +51,7 @@ class ListUnconsumedAdvancesTool extends AimsTool
 
         $query = Advance::with(['rooms:id,room_number,room_type', 'paymentMethod:id,name'])
             ->where('is_consumed', false)
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
             ->orderBy('date', 'desc');
 
         if ($roomIds !== []) {
@@ -79,6 +80,10 @@ class ListUnconsumedAdvancesTool extends AimsTool
                 'gst_amount' => $adv->gst_amount !== null ? round((float) $adv->gst_amount, 2) : null,
                 'date' => $adv->date,
                 'booking_date' => $adv->booking_date,
+                'check_out_date' => $adv->check_out_date,
+                'guest_phone' => $adv->guest_phone,
+                'notes' => $adv->notes,
+                'status' => $adv->status ?? 'active',
                 'payment_method_id' => $adv->payment_method_id,
                 'payment_method' => $adv->paymentMethod?->name,
                 'zoho_payment_id' => $adv->zoho_payment_id,

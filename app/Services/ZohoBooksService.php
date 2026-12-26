@@ -1179,7 +1179,7 @@ class ZohoBooksService
             }
 
             foreach ($invoice->advances as $advance) {
-                if ((float) $advance->amount <= 0 || !empty($advance->zoho_applied_at)) {
+                if ((float) $advance->amount <= 0 || !empty($advance->zoho_applied_at) || ($advance->status ?? 'active') === 'cancelled') {
                     continue;
                 }
 
@@ -1437,6 +1437,320 @@ class ZohoBooksService
         }
 
         return $paymentId;
+    }
+
+    /**
+     * Delete a customer payment / advance in Zoho Books (only call after explicit user confirmation).
+     */
+    public function deleteCustomerPayment(string $zohoPaymentId): void
+    {
+        $this->request('DELETE', "customerpayments/{$zohoPaymentId}");
+
+        EventLog::record(
+            'zoho',
+            'warning',
+            'zoho.payment.deleted',
+            "Deleted customer payment/advance {$zohoPaymentId} in Zoho Books.",
+            'zoho_payment',
+            null,
+            $zohoPaymentId,
+            ['zoho_payment_id' => $zohoPaymentId]
+        );
+    }
+
+    /**
+     * Fetch all Zoho Books invoices dated within [$startDate, $endDate].
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function fetchInvoicesForPeriod(string $startDate, string $endDate): array
+    {
+        $items = [];
+        $page = 1;
+
+        do {
+            $resp = $this->request('GET', 'invoices', [
+                'date_start' => $startDate,
+                'date_end' => $endDate,
+                'page' => $page,
+                'per_page' => 200,
+            ]);
+            foreach ($resp['invoices'] ?? [] as $inv) {
+                $items[] = $inv;
+            }
+            $hasMore = (bool) ($resp['page_context']['has_more_page'] ?? false);
+            $page++;
+        } while ($hasMore && $page <= 10);
+
+        return $items;
+    }
+
+    /**
+     * Fetch all Zoho Books customer payments (including advances) dated within [$startDate, $endDate].
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function fetchCustomerPaymentsForPeriod(string $startDate, string $endDate): array
+    {
+        $items = [];
+        $page = 1;
+
+        do {
+            $resp = $this->request('GET', 'customerpayments', [
+                'page' => $page,
+                'per_page' => 200,
+                'sort_column' => 'date',
+                'sort_order' => 'D',
+            ]);
+
+            $reachedBeforeStart = false;
+            foreach ($resp['customerpayments'] ?? [] as $payment) {
+                $date = (string) ($payment['date'] ?? '');
+                if ($date !== '' && $date < $startDate) {
+                    $reachedBeforeStart = true;
+                    continue;
+                }
+                if ($date !== '' && $date <= $endDate) {
+                    $items[] = $payment;
+                }
+            }
+
+            $hasMore = !$reachedBeforeStart && (bool) ($resp['page_context']['has_more_page'] ?? false);
+            $page++;
+        } while ($hasMore && $page <= 10);
+
+        return $items;
+    }
+
+    /**
+     * Compare AIMS vs Zoho Books for a given date range and report discrepancies (read-only).
+     *
+     * @return array<string, mixed>
+     */
+    public function reconcileMonth(string $startDate, string $endDate): array
+    {
+        $aimsInvoices = Invoice::with(['client', 'advances'])
+            ->whereBetween('invoice_date', [$startDate, $endDate])
+            ->orderBy('invoice_date')
+            ->get();
+
+        $aimsAdvances = Advance::with(['invoice', 'gstRate'])
+            ->whereBetween('date', [$startDate, $endDate])
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+            })
+            ->orderBy('date')
+            ->get();
+
+        $zohoInvoices = array_values(array_filter(
+            $this->fetchInvoicesForPeriod($startDate, $endDate),
+            fn (array $i): bool => strtolower((string) ($i['status'] ?? '')) !== 'void'
+        ));
+
+        $zohoPayments = $this->fetchCustomerPaymentsForPeriod($startDate, $endDate);
+        $zohoAdvances = array_values(array_filter(
+            $zohoPayments,
+            fn (array $p): bool => !empty($p['is_advance_payment'])
+        ));
+
+        $aimsInvoiceTotal = round((float) $aimsInvoices->sum('total_amount'), 2);
+        $zohoInvoiceTotal = round(array_sum(array_map(fn (array $i): float => (float) ($i['total'] ?? 0), $zohoInvoices)), 2);
+
+        $aimsAdvanceTotal = round((float) $aimsAdvances->sum('amount'), 2);
+        $zohoAdvanceTotal = round(array_sum(array_map(fn (array $p): float => (float) ($p['amount'] ?? 0), $zohoAdvances)), 2);
+
+        $aimsInvoiceGst = round((float) $aimsInvoices->sum('gst_amount'), 2);
+        $aimsAdvGstReceived = round((float) $aimsAdvances->sum('gst_amount'), 2);
+        $aimsAdvGstAdjusted = round((float) Advance::whereNotNull('invoice_id')
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+            })
+            ->whereHas('invoice', fn ($q) => $q->whereBetween('invoice_date', [$startDate, $endDate]))
+            ->sum('gst_amount'), 2);
+        $aimsNetGst = round(max(0.0, $aimsInvoiceGst + $aimsAdvGstReceived - $aimsAdvGstAdjusted), 2);
+
+        $zohoAdvById = [];
+        $zohoRefCounts = [];
+        $lowercaseModePayments = [];
+        $advancesMissingTax = [];
+        foreach ($zohoPayments as $p) {
+            $mode = (string) ($p['payment_mode'] ?? '');
+            if ($mode === 'upi' || $mode === 'cash') {
+                $lowercaseModePayments[] = $p;
+            }
+            if (!empty($p['is_advance_payment'])) {
+                $pid = (string) ($p['payment_id'] ?? '');
+                $zohoAdvById[$pid] = $p;
+                $ref = trim((string) ($p['reference_number'] ?? ''));
+                if ($ref !== '') {
+                    $zohoRefCounts[$ref] = ($zohoRefCounts[$ref] ?? 0) + 1;
+                }
+            }
+        }
+
+        $linkedAdvanceIds = Advance::whereNotNull('zoho_payment_id')->pluck('zoho_payment_id')->map(fn ($v) => (string) $v)->all();
+        $linkedAdvanceSet = array_flip($linkedAdvanceIds);
+
+        $orphanZohoAdvances = [];
+        $duplicateRefAdvances = [];
+        $unappliedConsumedAdvances = [];
+        foreach ($zohoAdvances as $zp) {
+            $pid = (string) ($zp['payment_id'] ?? '');
+            $ref = trim((string) ($zp['reference_number'] ?? ''));
+            if (!isset($linkedAdvanceSet[$pid])) {
+                $orphanZohoAdvances[] = $zp;
+            }
+            if ($ref !== '' && ($zohoRefCounts[$ref] ?? 0) > 1) {
+                $duplicateRefAdvances[] = $zp;
+            }
+            $aimsAdv = $aimsAdvances->firstWhere('zoho_payment_id', $pid);
+            if ($aimsAdv && ($aimsAdv->is_consumed || ($aimsAdv->status ?? 'active') === 'consumed') && (float) ($zp['unused_amount'] ?? 0) > 0.01) {
+                $unappliedConsumedAdvances[] = [
+                    'aims' => $aimsAdv,
+                    'zoho' => $zp,
+                ];
+            }
+            if (($zp['tax_id'] ?? '') === '' && empty($zp['tax_name'])) {
+                $advancesMissingTax[] = $zp;
+            }
+        }
+
+        $unlinkedAimsInvoices = $aimsInvoices->filter(fn (Invoice $i): bool => empty($i->zoho_invoice_id))->values();
+        $zohoByRef = [];
+        $zohoByDateTotal = [];
+        foreach ($zohoInvoices as $zi) {
+            $ref = trim((string) ($zi['reference_number'] ?? ''));
+            if ($ref !== '') {
+                $zohoByRef[$ref] = $zi;
+            }
+            $key = ($zi['date'] ?? '') . '|' . number_format((float) ($zi['total'] ?? 0), 2, '.', '');
+            $zohoByDateTotal[$key][] = $zi;
+        }
+
+        $matchSuggestions = [];
+        foreach ($unlinkedAimsInvoices as $ai) {
+            $key = $ai->invoice_date . '|' . number_format((float) $ai->total_amount, 2, '.', '');
+            $candidate = $zohoByRef[$ai->invoice_number] ?? (isset($zohoByDateTotal[$key]) && count($zohoByDateTotal[$key]) === 1 ? $zohoByDateTotal[$key][0] : null);
+            $matchSuggestions[$ai->id] = $candidate;
+        }
+
+        return [
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'aims_invoice_count' => $aimsInvoices->count(),
+            'zoho_invoice_count' => count($zohoInvoices),
+            'aims_invoice_total' => $aimsInvoiceTotal,
+            'zoho_invoice_total' => $zohoInvoiceTotal,
+            'invoice_total_diff' => round($zohoInvoiceTotal - $aimsInvoiceTotal, 2),
+            'aims_advance_count' => $aimsAdvances->count(),
+            'zoho_advance_count' => count($zohoAdvances),
+            'aims_advance_total' => $aimsAdvanceTotal,
+            'zoho_advance_total' => $zohoAdvanceTotal,
+            'advance_total_diff' => round($zohoAdvanceTotal - $aimsAdvanceTotal, 2),
+            'aims_invoice_gst' => $aimsInvoiceGst,
+            'aims_adv_gst_received' => $aimsAdvGstReceived,
+            'aims_adv_gst_adjusted' => $aimsAdvGstAdjusted,
+            'aims_net_gst' => $aimsNetGst,
+            'unlinked_aims_invoices' => $unlinkedAimsInvoices,
+            'match_suggestions' => $matchSuggestions,
+            'orphan_zoho_advances' => $orphanZohoAdvances,
+            'duplicate_ref_advances' => $duplicateRefAdvances,
+            'unapplied_consumed_advances' => $unappliedConsumedAdvances,
+            'lowercase_mode_payments' => $lowercaseModePayments,
+            'zoho_advances_missing_tax' => $advancesMissingTax,
+            'zoho_open_invoices' => array_values(array_filter($zohoInvoices, fn (array $i): bool => (float) ($i['balance'] ?? 0) > 0.01)),
+        ];
+    }
+
+    /**
+     * Retry unsynced or failed advances, invoices, and expenses in a bounded batch (safe for FTP/shared hosting timeouts).
+     *
+     * @return array{advances_synced: int, invoices_synced: int, expenses_synced: int, errors: array<int, string>}
+     */
+    public function syncPendingBatch(int $limit = 25): array
+    {
+        $remaining = max(1, $limit);
+        $advancesSynced = 0;
+        $invoicesSynced = 0;
+        $expensesSynced = 0;
+        $errors = [];
+
+        // 1. Sync pending/errored advances first so invoices can apply their credits cleanly
+        $pendingAdvances = Advance::whereNull('zoho_payment_id')
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
+            })
+            ->whereNotNull('payment_method_id')
+            ->orderBy('date')
+            ->limit($remaining)
+            ->get();
+
+        foreach ($pendingAdvances as $advance) {
+            try {
+                $this->syncAdvance($advance);
+                $advancesSynced++;
+            } catch (Throwable $e) {
+                $errors[] = 'Advance ' . ($advance->receipt_number ?: "#{$advance->id}") . ': ' . $e->getMessage();
+            }
+            $remaining--;
+            if ($remaining <= 0) {
+                break;
+            }
+        }
+
+        // 2. Sync pending/errored invoices
+        if ($remaining > 0) {
+            $pendingInvoices = Invoice::where(function ($q) {
+                $q->whereNull('zoho_invoice_id')
+                    ->orWhereNotNull('zoho_sync_error')
+                    ->orWhereHas('advances', fn ($aq) => $aq->whereNull('zoho_applied_at')->where(fn ($sq) => $sq->whereNull('status')->orWhere('status', '!=', 'cancelled')));
+            })
+                ->orderBy('invoice_date')
+                ->limit($remaining)
+                ->get();
+
+            foreach ($pendingInvoices as $invoice) {
+                try {
+                    $this->syncInvoice($invoice);
+                    $invoicesSynced++;
+                } catch (Throwable $e) {
+                    $errors[] = "Invoice {$invoice->invoice_number}: " . $e->getMessage();
+                }
+                $remaining--;
+                if ($remaining <= 0) {
+                    break;
+                }
+            }
+        }
+
+        // 3. Sync pending/errored expenses
+        if ($remaining > 0) {
+            $pendingExpenses = Expense::whereNull('zoho_expense_id')
+                ->whereNotNull('payment_method_id')
+                ->orderBy('date')
+                ->limit($remaining)
+                ->get();
+
+            foreach ($pendingExpenses as $expense) {
+                try {
+                    $this->syncExpense($expense);
+                    $expensesSynced++;
+                } catch (Throwable $e) {
+                    $errors[] = "Expense #{$expense->id}: " . $e->getMessage();
+                }
+                $remaining--;
+                if ($remaining <= 0) {
+                    break;
+                }
+            }
+        }
+
+        return [
+            'advances_synced' => $advancesSynced,
+            'invoices_synced' => $invoicesSynced,
+            'expenses_synced' => $expensesSynced,
+            'errors' => $errors,
+        ];
     }
 
     /**

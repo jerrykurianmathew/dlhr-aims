@@ -159,11 +159,47 @@ class ReportController extends Controller
             ->orderBy('gst_rates.rate_percentage')
             ->get();
 
+        // 3D. GSTR-1 Table 11A (Advances Received) & Table 11B (Advances Adjusted)
+        $gstr1Advances11a = Advance::with(['client', 'gstRate'])
+            ->whereBetween('date', [$startDate, $endDate])
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
+            ->orderBy('date', 'asc')
+            ->orderBy('id', 'asc')
+            ->get()
+            ->map(function (Advance $adv) {
+                $gst = (float) ($adv->gst_amount ?? 0);
+                $cgst = round($gst / 2, 2);
+                $adv->place_of_supply = self::gstStateName($adv->client?->gst_number);
+                $adv->rate_percentage = $adv->gstRate ? (float) $adv->gstRate->rate_percentage : 0.0;
+                $adv->cgst = $cgst;
+                $adv->sgst = round($gst - $cgst, 2);
+                return $adv;
+            });
+
+        $gstr1Advances11b = Advance::with(['client', 'gstRate', 'invoice'])
+            ->whereNotNull('invoice_id')
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
+            ->whereHas('invoice', fn ($q) => $q->whereBetween('invoice_date', [$startDate, $endDate]))
+            ->orderBy('date', 'asc')
+            ->orderBy('id', 'asc')
+            ->get()
+            ->map(function (Advance $adv) {
+                $gst = (float) ($adv->gst_amount ?? 0);
+                $cgst = round($gst / 2, 2);
+                $adv->place_of_supply = self::gstStateName($adv->client?->gst_number);
+                $adv->rate_percentage = $adv->gstRate ? (float) $adv->gstRate->rate_percentage : 0.0;
+                $adv->cgst = $cgst;
+                $adv->sgst = round($gst - $cgst, 2);
+                return $adv;
+            });
+
         return view('reports.index', array_merge($summary, compact(
             'gstSummary',
             'gstr1B2b',
             'gstr1B2c',
             'gstr1Hsn',
+            'gstr1Advances11a',
+            'gstr1Advances11b',
         )));
     }
 
@@ -325,6 +361,54 @@ class ReportController extends Controller
                         number_format((float) $r->cgst, 2, '.', ''),
                         number_format((float) $r->sgst, 2, '.', ''),
                         '0.00',
+                    ]);
+                }
+            } elseif ($type === 'gstr1-11a' || $type === 'gstr1-11b') {
+                fputcsv($out, [
+                    'Voucher No',
+                    'Receipt Date',
+                    'Customer / Client',
+                    'Place Of Supply',
+                    'Rate',
+                    'Gross Advance (INR)',
+                    'Taxable Value',
+                    'Central Tax Amount',
+                    'State/UT Tax Amount',
+                    'Adjusted Against Invoice',
+                    'Zoho Payment ID',
+                ]);
+
+                $query = Advance::with(['client', 'gstRate', 'invoice'])
+                    ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
+                    ->orderBy('date', 'asc')
+                    ->orderBy('id', 'asc');
+
+                if ($type === 'gstr1-11a') {
+                    $query->whereBetween('date', [$startDate, $endDate]);
+                } else {
+                    $query->whereNotNull('invoice_id')
+                        ->whereHas('invoice', fn ($q) => $q->whereBetween('invoice_date', [$startDate, $endDate]));
+                }
+
+                foreach ($query->get() as $adv) {
+                    $gst = (float) ($adv->gst_amount ?? 0);
+                    $cgst = round($gst / 2, 2);
+                    $sgst = round($gst - $cgst, 2);
+                    $taxable = $adv->taxable_amount !== null ? (float) $adv->taxable_amount : (float) $adv->amount;
+                    $rate = $adv->gstRate ? (float) $adv->gstRate->rate_percentage : 0.0;
+
+                    fputcsv($out, [
+                        $adv->receipt_number ?: 'ADV-' . $adv->id,
+                        Carbon::parse($adv->date)->format('d-M-Y'),
+                        $adv->customer_name,
+                        self::gstStateName($adv->client?->gst_number),
+                        number_format($rate, 2, '.', ''),
+                        number_format((float) $adv->amount, 2, '.', ''),
+                        number_format($taxable, 2, '.', ''),
+                        number_format($cgst, 2, '.', ''),
+                        number_format($sgst, 2, '.', ''),
+                        $adv->invoice?->invoice_number ?? '',
+                        $adv->zoho_payment_id ?? '',
                     ]);
                 }
             } elseif ($type === 'drawings-ledger') {

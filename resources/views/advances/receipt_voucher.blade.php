@@ -61,7 +61,7 @@
                     <strong>{{ $advance->customer_name }}</strong><br>
                     @if($advance->client?->company_name){{ $advance->client->company_name }}<br>@endif
                     @if($advance->client?->address){{ $advance->client->address }}<br>@endif
-                    @if($advance->client?->phone)Phone: {{ $advance->client->phone }}<br>@endif
+                    @if($advance->guest_phone)Phone: {{ $advance->guest_phone }}<br>@elseif($advance->client?->phone)Phone: {{ $advance->client->phone }}<br>@endif
                     @if($advance->client?->email)Email: {{ $advance->client->email }}<br>@endif
                     @if($advance->client?->gst_number)<strong>GSTIN:</strong> {{ $advance->client->gst_number }}@endif
                 </div>
@@ -80,8 +80,14 @@
                         </tr>
                         @if($advance->booking_date)
                         <tr>
-                            <td style="padding:3px 0"><strong>Booking Date:</strong></td>
+                            <td style="padding:3px 0"><strong>Check-in Date:</strong></td>
                             <td class="text-right">{{ \Carbon\Carbon::parse($advance->booking_date)->format('d M Y') }}</td>
+                        </tr>
+                        @endif
+                        @if($advance->check_out_date)
+                        <tr>
+                            <td style="padding:3px 0"><strong>Check-out Date:</strong></td>
+                            <td class="text-right">{{ \Carbon\Carbon::parse($advance->check_out_date)->format('d M Y') }}</td>
                         </tr>
                         @endif
                         <tr>

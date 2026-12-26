@@ -33,10 +33,16 @@
                 <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--accent); color:white; text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--accent-hover)'" onmouseout="this.style.background='var(--accent)'">+ New Invoice</a>
                 <a href="{{ route('invoices.edit', $invoice) }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">Edit Invoice</a>
             @endif
+            @php
+                $invWaPhone = $invoice->whatsappPhone();
+                $invPublicUrl = \Illuminate\Support\Facades\URL::temporarySignedRoute('invoices.pdf.public', now()->addDays(30), ['invoice' => $invoice->id]);
+                $invWaText = "Invoice " . $invoice->invoice_number . " for ₹" . number_format($invoice->total_amount, 2) . " from " . \App\Models\Setting::get('property_name', 'Dream Land Hill Residency') . ". Download PDF: " . $invPublicUrl;
+            @endphp
             <a href="{{ route('invoices.download', $invoice) }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">Download PDF</a>
+            <a href="https://wa.me/{{ $invWaPhone ?? '' }}?text={{ urlencode($invWaText) }}" target="_blank" rel="noopener" style="padding:8px 14px; background:oklch(0.5 0.14 150); color:white; text-decoration:none; font-size:12.5px; font-weight:500; border-radius:2px">WhatsApp</a>
             <button onclick="window.print()" style="padding:8px 14px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--bg-button-hover)'" onmouseout="this.style.background='var(--bg-button)'">Print</button>
             @if(auth()->user()?->canWriteOperations())
-                <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" onsubmit="return confirm('Delete this invoice?');" style="display:inline">
+                <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" onsubmit="return confirm('{{ !empty($invoice->zoho_invoice_id) ? 'Delete this invoice? Warning: Zoho invoice ' . $invoice->zoho_invoice_id . ' will remain in Zoho Books unless you void it there.' : 'Delete this invoice?' }}');" style="display:inline">
                     @csrf @method('DELETE')
                     <button type="submit" style="padding:8px 14px; background:transparent; color:oklch(0.6 0.15 20); border:1px solid oklch(0.6 0.15 20 / 0.3); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px">Delete</button>
                 </form>
@@ -331,7 +337,7 @@
                     <td style="padding:12px; text-align:right">
                         <a href="{{ route('invoices.payments.receipt', [$invoice, $payment]) }}" style="margin-right:10px; color:var(--text-main); text-decoration:none; font-size:12px">Receipt PDF</a>
                         @if(auth()->user()?->canWriteOperations())
-                            <form action="{{ route('invoices.payments.destroy', [$invoice, $payment]) }}" method="POST" onsubmit="return confirm('Delete this payment?');" style="display:inline">
+                            <form action="{{ route('invoices.payments.destroy', [$invoice, $payment]) }}" method="POST" onsubmit="return confirm('{{ !empty($payment->zoho_payment_id) ? 'Delete this payment? Note: Zoho payment ' . $payment->zoho_payment_id . ' will remain in Zoho Books unless deleted there.' : 'Delete this payment?' }}');" style="display:inline">
                                 @csrf @method('DELETE')
                                 <button type="submit" style="background:none; border:none; color:oklch(0.6 0.15 20); font-size:12px; cursor:pointer">Delete</button>
                             </form>

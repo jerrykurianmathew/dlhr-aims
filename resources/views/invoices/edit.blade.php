@@ -52,7 +52,7 @@
                             </div>
 
                             <div x-show="clientMode === 'select'">
-                                <select name="client_id" :disabled="clientMode !== 'select'" :required="clientMode === 'select'" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); width:100%">
+                                <select name="client_id" x-model="selectedClientId" :disabled="clientMode !== 'select'" :required="clientMode === 'select'" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); width:100%">
                                     <option value="">Select a client...</option>
                                     @foreach($clients as $client)
                                         <option value="{{ $client->id }}" {{ (old('client_id', $invoice->client_id) == $client->id) ? 'selected' : '' }}>{{ $client->name }} ({{ $client->phone ?? $client->email }})</option>
@@ -194,6 +194,7 @@
                                         <div>
                                             <div style="font-weight:500; color:var(--text-main)">₹<span x-text="formatMoney(adv.amount)"></span> - <span x-text="adv.customer_name"></span> <span x-show="adv.receipt_number" style="font-family:'IBM Plex Mono',monospace; font-size:10.5px; color:var(--accent)" x-text="'(' + adv.receipt_number + ')'"></span></div>
                                             <div style="font-size:11px; color:var(--text-muted)">Paid on: <span x-text="adv.date"></span> <span x-show="adv.booking_date">| Booking: <span x-text="adv.booking_date"></span></span> <span x-show="parseFloat(adv.gst_amount || 0) > 0">| incl. ₹<span x-text="formatMoney(adv.gst_amount)"></span> GST</span></div>
+                                            <div x-show="hasClientMismatch(adv)" style="font-size:10.5px; color:oklch(0.45 0.14 45); margin-top:2px; font-weight:500">Client mismatch with invoice — match the advance's Client before Zoho sync.</div>
                                         </div>
                                     </label>
                                 </template>
@@ -295,6 +296,7 @@
         function invoiceBuilder() {
             return {
                 clientMode: '{{ old('client_name', $invoice->client_name) ? 'custom' : 'select' }}',
+                selectedClientId: '{{ old('client_id', $invoice->client_id ?? '') }}',
                 invoice_date: '{{ old('invoice_date', $invoice->invoice_date) }}',
                 payment_date: '{{ old('payment_date', $invoice->payment_date ?? $invoice->invoice_date) }}',
                 paymentDateManuallyEdited: {{ ($invoice->payment_date && $invoice->payment_date !== $invoice->invoice_date) || (old('payment_date') && old('payment_date') !== old('invoice_date', $invoice->invoice_date)) ? 'true' : 'false' }},
@@ -338,6 +340,13 @@
                     });
                     this.fetchAdvances();
                     this.calculateTotals();
+                },
+
+                hasClientMismatch(adv) {
+                    const invClient = this.clientMode === 'select' ? (this.selectedClientId ? parseInt(this.selectedClientId) : 0) : 0;
+                    const advClient = adv.client_id ? parseInt(adv.client_id) : 0;
+                    const isChecked = this.appliedAdvanceIds.includes(String(adv.id)) || this.appliedAdvanceIds.includes(Number(adv.id));
+                    return isChecked && invClient !== advClient;
                 },
 
                 addItem() {

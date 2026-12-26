@@ -417,6 +417,122 @@
                         </table>
                     </div>
                 </div>
+
+                <!-- 1D. GSTR-1 Table 11A (Advances Received) -->
+                <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden">
+                    <div style="padding:14px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px">
+                        <div>
+                            <h2 style="margin:0; font-size:15px; font-weight:600">Advances Received (Table 11A of GSTR-1)</h2>
+                            <div style="font-size:11.5px; color:var(--text-muted)">Booking advances collected in this period under Section 13(2) (excludes cancelled)</div>
+                        </div>
+                        <a href="{{ route('reports.export', array_merge(['type' => 'gstr1-11a'], $exportParams)) }}" class="noprint" style="padding:6px 12px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12px; font-weight:500; border-radius:2px">Export 11A CSV</a>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table style="width:100%; border-collapse:collapse; text-align:left; font-size:12.5px">
+                            <thead>
+                                <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Voucher No</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Receipt Date</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Customer</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Place of Supply</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Rate</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Gross (₹)</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Taxable (₹)</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">CGST (₹)</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">SGST (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($gstr1Advances11a ?? [] as $adv)
+                                    <tr style="border-bottom:1px solid var(--border-color)">
+                                        <td style="padding:10px 14px; font-family:'IBM Plex Mono',monospace">{{ $adv->receipt_number ?: 'ADV-' . $adv->id }}</td>
+                                        <td style="padding:10px 14px">{{ \Carbon\Carbon::parse($adv->date)->format('d M Y') }}</td>
+                                        <td style="padding:10px 14px">{{ $adv->customer_name }}</td>
+                                        <td style="padding:10px 14px; color:var(--text-muted)">{{ $adv->place_of_supply }}</td>
+                                        <td style="padding:10px 14px; text-align:right">{{ $adv->rate_percentage }}%</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($adv->amount, 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($adv->taxable_amount ?? $adv->amount, 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($adv->cgst, 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($adv->sgst, 2) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="9" style="padding:20px 14px; text-align:center; color:var(--text-muted)">No advances received in this period.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                            @if(($gstr1Advances11a ?? collect())->count() > 0)
+                                <tfoot>
+                                    <tr style="background:var(--hover-bg); border-top:2px solid var(--border-color); font-weight:600">
+                                        <td colspan="5" style="padding:10px 14px">Table 11A Totals</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Advances11a->sum('amount'), 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Advances11a->sum(fn ($a) => $a->taxable_amount ?? $a->amount), 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Advances11a->sum('cgst'), 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Advances11a->sum('sgst'), 2) }}</td>
+                                    </tr>
+                                </tfoot>
+                            @endif
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 1E. GSTR-1 Table 11B (Advances Adjusted) -->
+                <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden">
+                    <div style="padding:14px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px">
+                        <div>
+                            <h2 style="margin:0; font-size:15px; font-weight:600">Advances Adjusted (Table 11B of GSTR-1)</h2>
+                            <div style="font-size:11.5px; color:var(--text-muted)">Prior advances adjusted against tax invoices issued in this period</div>
+                        </div>
+                        <a href="{{ route('reports.export', array_merge(['type' => 'gstr1-11b'], $exportParams)) }}" class="noprint" style="padding:6px 12px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12px; font-weight:500; border-radius:2px">Export 11B CSV</a>
+                    </div>
+                    <div style="overflow-x:auto">
+                        <table style="width:100%; border-collapse:collapse; text-align:left; font-size:12.5px">
+                            <thead>
+                                <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Voucher No</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Invoice No</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Customer</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Place of Supply</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Rate</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Gross (₹)</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Taxable (₹)</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">CGST (₹)</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">SGST (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($gstr1Advances11b ?? [] as $adv)
+                                    <tr style="border-bottom:1px solid var(--border-color)">
+                                        <td style="padding:10px 14px; font-family:'IBM Plex Mono',monospace">{{ $adv->receipt_number ?: 'ADV-' . $adv->id }}</td>
+                                        <td style="padding:10px 14px; font-family:'IBM Plex Mono',monospace">{{ $adv->invoice?->invoice_number ?? '-' }}</td>
+                                        <td style="padding:10px 14px">{{ $adv->customer_name }}</td>
+                                        <td style="padding:10px 14px; color:var(--text-muted)">{{ $adv->place_of_supply }}</td>
+                                        <td style="padding:10px 14px; text-align:right">{{ $adv->rate_percentage }}%</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($adv->amount, 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($adv->taxable_amount ?? $adv->amount, 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($adv->cgst, 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($adv->sgst, 2) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="9" style="padding:20px 14px; text-align:center; color:var(--text-muted)">No advances adjusted on invoices in this period.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                            @if(($gstr1Advances11b ?? collect())->count() > 0)
+                                <tfoot>
+                                    <tr style="background:var(--hover-bg); border-top:2px solid var(--border-color); font-weight:600">
+                                        <td colspan="5" style="padding:10px 14px">Table 11B Totals</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Advances11b->sum('amount'), 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Advances11b->sum(fn ($a) => $a->taxable_amount ?? $a->amount), 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Advances11b->sum('cgst'), 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Advances11b->sum('sgst'), 2) }}</td>
+                                    </tr>
+                                </tfoot>
+                            @endif
+                        </table>
+                    </div>
+                </div>
             </div>
 
             <!-- TAB 2: Tax Audit Threshold Report (Section 44AB — Cash vs. Digital Turnover & Payments) -->

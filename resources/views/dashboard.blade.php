@@ -38,6 +38,16 @@
             @endif
         </div>
 
+        @if(($zohoSyncIssues['configured'] ?? false) && ($zohoSyncIssues['total'] ?? 0) > 0 && auth()->user()?->canViewReports())
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 14px; border:1px solid oklch(0.75 0.1 70 / 0.6); background:oklch(0.96 0.04 85); color:oklch(0.35 0.09 65); font-size:12.5px; border-radius:2px">
+                <div>
+                    <strong>Zoho Sync Attention:</strong>
+                    {{ $zohoSyncIssues['advances'] }} advance(s), {{ $zohoSyncIssues['invoices'] }} invoice(s), {{ $zohoSyncIssues['expenses'] }} expense(s) pending or failed.
+                </div>
+                <a href="{{ route('zoho.reconcile') }}" style="padding:5px 10px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:11.5px; font-weight:500; border-radius:2px">Open Zoho Reconcile &rarr;</a>
+            </div>
+        @endif
+
         <!-- Dashboard A -->
         <div x-show="layout === 'A'" style="display:flex; flex-direction:column; gap:20px">
             @if(auth()->user()?->canViewTotals())
@@ -136,10 +146,10 @@
                                     <tbody>
                                         @foreach($todayBookings as $booking)
                                             @php
-                                                $bookingRooms = $booking->rooms->pluck('room_number')->filter()->implode(', ');
-                                                if ($bookingRooms === '') {
-                                                    $bookingRooms = $booking->room->room_number ?? 'N/A';
-                                                }
+                                                $bookingRooms = $booking->roomNumbersLabel();
+                                                $waPhone = $booking->whatsappPhone();
+                                                $publicPdfUrl = \Illuminate\Support\Facades\URL::temporarySignedRoute('advances.receipt.public', now()->addDays(30), ['advance' => $booking->id]);
+                                                $waText = "Hi " . $booking->customer_name . ", looking forward to welcoming you today for Room(s) " . $bookingRooms . ". Receipt Voucher: " . $publicPdfUrl;
                                             @endphp
                                             <tr style="border-bottom:1px solid var(--border-color)">
                                                 <td style="padding:12px 18px; font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--accent)">{{ $booking->receipt_number ?: 'ADV-' . $booking->id }}</td>
@@ -155,7 +165,13 @@
                                                     </div>
                                                 </td>
                                                 <td style="padding:12px 18px; text-align:right; white-space:nowrap">
-                                                    <a href="{{ route('advances.receipt', $booking) }}" style="font-size:12px; color:var(--accent); text-decoration:none">Voucher PDF</a>
+                                                    <div style="display:inline-flex; gap:8px; align-items:center">
+                                                        @if(auth()->user()?->canWriteOperations() && !$booking->is_consumed)
+                                                            <a href="{{ route('invoices.create', ['advance_id' => $booking->id]) }}" style="padding:2px 7px; background:var(--accent); color:white; font-size:11px; text-decoration:none; border-radius:2px">Invoice</a>
+                                                        @endif
+                                                        <a href="https://wa.me/{{ $waPhone ?? '' }}?text={{ urlencode($waText) }}" target="_blank" rel="noopener" style="font-size:11.5px; color:oklch(0.42 0.14 150); text-decoration:none">WA</a>
+                                                        <a href="{{ route('advances.receipt', $booking) }}" style="font-size:11.5px; color:var(--accent); text-decoration:none">PDF</a>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         @endforeach
@@ -262,6 +278,10 @@
                                 <span style="font-weight:500; font-size:13px">Record Advance</span>
                                 <span style="color:var(--text-muted)">&rarr;</span>
                             </a>
+                            <a href="{{ route('bookings.calendar') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
+                                <span style="font-weight:500; font-size:13px">Room Availability Calendar</span>
+                                <span style="color:var(--text-muted)">&rarr;</span>
+                            </a>
                             <a href="{{ route('rooms.create') }}" style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; color:var(--text-main); background:var(--bg-app)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='var(--bg-app)'">
                                 <span style="font-weight:500; font-size:13px">Add Room</span>
                                 <span style="color:var(--text-muted)">&rarr;</span>
@@ -292,25 +312,56 @@
             <div style="border:1px solid var(--border-color); background:var(--bg-card)">
                 <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; align-items:baseline; justify-content:space-between">
                     <div style="display:flex; flex-direction:column; gap:3px">
-                        <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Day book</div>
-                        <div style="font-size:11.5px; color:var(--text-muted)">Running cash position, newest first</div>
+                        <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Day book ({{ date('M Y') }})</div>
+                        <div style="font-size:11.5px; color:var(--text-muted)">Cash &amp; bank movements, newest first</div>
                     </div>
                     <div style="display:flex; align-items:baseline; gap:8px">
-                        <span style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Closing</span>
-                        <span style="font-family:'Source Serif 4',serif; font-size:20px; font-weight:600; font-variant-numeric:tabular-nums">0.00</span>
+                        <span style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Month Net</span>
+                        <span style="font-family:'Source Serif 4',serif; font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; color:{{ ($dayBookClosing ?? 0) >= 0 ? 'oklch(0.4 0.1 140)' : 'oklch(0.5 0.15 20)' }}">₹{{ number_format($dayBookClosing ?? 0, 2) }}</span>
                     </div>
                 </div>
-                <!-- Day book table placeholder -->
-                <div style="padding: 40px; text-align:center; color:var(--text-muted); font-size:13px">Daybook data currently not wired.</div>
+                <div class="overflow-x-auto">
+                    @if(($dayBookEntries ?? collect())->count() > 0)
+                        <table style="width:100%; border-collapse:collapse; text-align:left; font-size:12.5px; min-width:520px">
+                            <thead>
+                                <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
+                                    <th style="padding:9px 14px; font-weight:500; color:var(--text-muted)">Date</th>
+                                    <th style="padding:9px 14px; font-weight:500; color:var(--text-muted)">Particulars</th>
+                                    <th style="padding:9px 14px; font-weight:500; color:var(--text-muted)">Type</th>
+                                    <th style="padding:9px 14px; font-weight:500; color:var(--text-muted); text-align:right">In (₹)</th>
+                                    <th style="padding:9px 14px; font-weight:500; color:var(--text-muted); text-align:right">Out (₹)</th>
+                                    <th style="padding:9px 14px; font-weight:500; color:var(--text-muted); text-align:right">Running (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($dayBookEntries as $entry)
+                                    <tr style="border-bottom:1px solid var(--border-color)">
+                                        <td style="padding:9px 14px; white-space:nowrap">{{ \Carbon\Carbon::parse($entry['date'])->format('d M') }}</td>
+                                        <td style="padding:9px 14px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
+                                            <a href="{{ $entry['url'] }}" style="color:var(--text-main); text-decoration:none">{{ $entry['label'] }}</a>
+                                            <span style="font-size:11px; color:var(--text-muted)"> · {{ $entry['method'] }}</span>
+                                        </td>
+                                        <td style="padding:9px 14px; font-size:11px; color:var(--text-muted)">{{ $entry['category'] }}</td>
+                                        <td style="padding:9px 14px; text-align:right; font-variant-numeric:tabular-nums; color:oklch(0.4 0.1 140)">{{ $entry['in'] > 0 ? number_format($entry['in'], 2) : '-' }}</td>
+                                        <td style="padding:9px 14px; text-align:right; font-variant-numeric:tabular-nums; color:oklch(0.5 0.15 20)">{{ $entry['out'] > 0 ? number_format($entry['out'], 2) : '-' }}</td>
+                                        <td style="padding:9px 14px; text-align:right; font-variant-numeric:tabular-nums; font-weight:600">{{ number_format($entry['balance'], 2) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    @else
+                        <div style="padding: 40px; text-align:center; color:var(--text-muted); font-size:13px">No cash or bank entries recorded this month.</div>
+                    @endif
+                </div>
             </div>
 
             <div style="display:flex; flex-direction:column; gap:14px">
-                @foreach (['Today' => 0, 'This week' => 0, 'This month' => $monthlyIncome - $monthlyExpenses, 'This year' => 0] as $label => $val)
+                @foreach ($dayBookSummary ?? [] as $label => $val)
                     <div style="border:1px solid var(--border-color); background:var(--bg-card); padding:13px 15px; display:flex; flex-direction:column; gap:8px">
                         <div style="display:flex; align-items:center; justify-content:space-between">
-                            <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">{{ $label }} (Net)</div>
+                            <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">{{ $label }} (Net Cash)</div>
                         </div>
-                        <div style="font-family:'Source Serif 4',serif; font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.015em; line-height:1">₹{{ number_format($val, 2) }}</div>
+                        <div style="font-family:'Source Serif 4',serif; font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.015em; line-height:1; color:{{ $val >= 0 ? 'var(--text-main)' : 'oklch(0.5 0.15 20)' }}">₹{{ number_format($val, 2) }}</div>
                     </div>
                 @endforeach
             </div>

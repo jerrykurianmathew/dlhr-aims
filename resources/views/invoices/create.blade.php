@@ -32,11 +32,11 @@
                         <div class="flex flex-col md:flex-row gap-4">
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                                 <label style="font-size:12px; font-weight:500">Check-in Date</label>
-                                <input type="date" name="check_in_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                <input type="date" name="check_in_date" x-model="check_in_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
                             </div>
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                                 <label style="font-size:12px; font-weight:500">Check-out Date</label>
-                                <input type="date" name="check_out_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                <input type="date" name="check_out_date" x-model="check_out_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
                             </div>
                         </div>
 
@@ -51,7 +51,7 @@
                             </div>
 
                             <div x-show="clientMode === 'select'">
-                                <select name="client_id" :disabled="clientMode !== 'select'" :required="clientMode === 'select'" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); width:100%">
+                                <select name="client_id" x-model="selectedClientId" :disabled="clientMode !== 'select'" :required="clientMode === 'select'" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); width:100%">
                                     <option value="">Select a client...</option>
                                     @foreach($clients as $client)
                                         <option value="{{ $client->id }}" {{ old('client_id') == $client->id ? 'selected' : '' }}>{{ $client->name }} ({{ $client->phone ?? $client->email }})</option>
@@ -60,7 +60,7 @@
                             </div>
 
                             <div x-show="clientMode === 'custom'" style="display:flex; flex-direction:column; gap:4px">
-                                <input type="text" name="client_name" :disabled="clientMode !== 'custom'" :required="clientMode === 'custom'" placeholder="Enter client / guest name" value="{{ old('client_name') }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); width:100%">
+                                <input type="text" name="client_name" x-model="customClientName" :disabled="clientMode !== 'custom'" :required="clientMode === 'custom'" placeholder="Enter client / guest name" value="{{ old('client_name') }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); width:100%">
                                 <span style="font-size:11px; color:var(--text-muted)">One-time client name for this invoice. Will not be saved into client directory.</span>
                             </div>
                         </div>
@@ -193,6 +193,7 @@
                                         <div>
                                             <div style="font-weight:500; color:var(--text-main)">₹<span x-text="formatMoney(adv.amount)"></span> - <span x-text="adv.customer_name"></span> <span x-show="adv.receipt_number" style="font-family:'IBM Plex Mono',monospace; font-size:10.5px; color:var(--accent)" x-text="'(' + adv.receipt_number + ')'"></span></div>
                                             <div style="font-size:11px; color:var(--text-muted)">Paid on: <span x-text="adv.date"></span> <span x-show="adv.booking_date">| Booking: <span x-text="adv.booking_date"></span></span> <span x-show="parseFloat(adv.gst_amount || 0) > 0">| incl. ₹<span x-text="formatMoney(adv.gst_amount)"></span> GST</span></div>
+                                            <div x-show="hasClientMismatch(adv)" style="font-size:10.5px; color:oklch(0.45 0.14 45); margin-top:2px; font-weight:500">Client mismatch with invoice — match the advance's Client before Zoho sync.</div>
                                         </div>
                                     </label>
                                 </template>
@@ -290,18 +291,38 @@
         };
         
         window.unconsumedAdvancesMap = @json($unconsumedAdvances);
+        window.prefillAdvance = @json($prefillAdvance ?? null);
 
         function invoiceBuilder() {
+            const pf = window.prefillAdvance;
+            const defaultGstId = '{{ $gstRates->first()->id ?? "" }}';
+            const initialItems = (pf && pf.rooms && pf.rooms.length > 0)
+                ? pf.rooms.map(r => ({
+                    room_id: String(r.room_id),
+                    nights: r.nights || 1,
+                    base_rate: r.base_rate || 0,
+                    discount_type: 'fixed',
+                    discount_value: 0,
+                    amount: 0,
+                    gst_rate_id: String(pf.gst_rate_id || defaultGstId),
+                    cgst: 0,
+                    sgst: 0,
+                    total: 0
+                }))
+                : [{ room_id: '', nights: 1, base_rate: 0, discount_type: 'fixed', discount_value: 0, amount: 0, gst_rate_id: defaultGstId, cgst: 0, sgst: 0, total: 0 }];
+
             return {
-                clientMode: '{{ old('client_name') ? 'custom' : 'select' }}',
+                clientMode: pf ? (pf.client_id ? 'select' : 'custom') : '{{ old('client_name') ? 'custom' : 'select' }}',
+                selectedClientId: pf && pf.client_id ? String(pf.client_id) : '{{ old('client_id', '') }}',
+                customClientName: pf && !pf.client_id ? (pf.customer_name || '') : @js(old('client_name', '')),
                 invoice_date: '{{ old('invoice_date', date('Y-m-d')) }}',
+                check_in_date: pf ? (pf.check_in_date || '') : '{{ old('check_in_date', '') }}',
+                check_out_date: pf ? (pf.check_out_date || '') : '{{ old('check_out_date', '') }}',
                 payment_date: '{{ old('payment_date', old('invoice_date', date('Y-m-d'))) }}',
                 paymentDateManuallyEdited: {{ old('payment_date') && old('payment_date') !== old('invoice_date', date('Y-m-d')) ? 'true' : 'false' }},
                 applicableAdvances: [],
-                appliedAdvanceIds: [],
-                items: [
-                    { room_id: '', nights: 1, base_rate: 0, discount_type: 'fixed', discount_value: 0, amount: 0, gst_rate_id: '{{ $gstRates->first()->id ?? "" }}', cgst: 0, sgst: 0, total: 0 }
-                ],
+                appliedAdvanceIds: pf ? [String(pf.id)] : [],
+                items: initialItems,
                 showSplitPayment: false,
                 summary: {
                     subtotal: 0,
@@ -322,7 +343,15 @@
                             this.payment_date = value;
                         }
                     });
+                    this.fetchAdvances();
                     this.calculateTotals();
+                },
+
+                hasClientMismatch(adv) {
+                    const invClient = this.clientMode === 'select' ? (this.selectedClientId ? parseInt(this.selectedClientId) : 0) : 0;
+                    const advClient = adv.client_id ? parseInt(adv.client_id) : 0;
+                    const isChecked = this.appliedAdvanceIds.includes(String(adv.id)) || this.appliedAdvanceIds.includes(Number(adv.id));
+                    return isChecked && invClient !== advClient;
                 },
 
                 addItem() {

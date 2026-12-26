@@ -32,4 +32,18 @@ class Invoice extends Model
     {
         return $this->client?->name ?? $this->client_name ?? 'N/A';
     }
+
+    public function whatsappPhone(): ?string
+    {
+        $raw = trim((string) ($this->client?->phone ?? ''));
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        if ($digits === '') {
+            return null;
+        }
+        if (strlen($digits) === 10) {
+            return '91' . $digits;
+        }
+
+        return $digits;
+    }
 }
