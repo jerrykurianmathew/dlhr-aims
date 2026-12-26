@@ -113,6 +113,60 @@
 
             <div class="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5">
                 <div style="display:flex; flex-direction:column; gap:20px">
+                    <!-- Today's Bookings -->
+                    <div style="border:1px solid var(--border-color); background:var(--bg-card); display:flex; flex-direction:column">
+                        <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; align-items:center; justify-content:space-between; gap:10px">
+                            <div style="display:flex; align-items:center; gap:8px">
+                                <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Today's Bookings</div>
+                                <span style="padding:1px 7px; border-radius:10px; background:var(--border-light); font-size:11px; font-weight:600; color:var(--text-main)">{{ $todayBookings->count() }}</span>
+                            </div>
+                            <a href="{{ route('advances.index', ['sort' => 'booking_date', 'direction' => 'desc']) }}" style="font-size:12px; color:var(--text-muted); text-decoration:none">View all &rarr;</a>
+                        </div>
+                        <div class="overflow-x-auto">
+                            @if($todayBookings->count() > 0)
+                                <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px; min-width: 400px;">
+                                    <thead>
+                                        <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
+                                            <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Voucher</th>
+                                            <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Room</th>
+                                            <th style="padding:10px 18px; font-weight:500; color:var(--text-muted)">Customer</th>
+                                            <th style="padding:10px 18px; font-weight:500; color:var(--text-muted); text-align:right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($todayBookings as $booking)
+                                            @php
+                                                $bookingRooms = $booking->rooms->pluck('room_number')->filter()->implode(', ');
+                                                if ($bookingRooms === '') {
+                                                    $bookingRooms = $booking->room->room_number ?? 'N/A';
+                                                }
+                                            @endphp
+                                            <tr style="border-bottom:1px solid var(--border-color)">
+                                                <td style="padding:12px 18px; font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--accent)">{{ $booking->receipt_number ?: 'ADV-' . $booking->id }}</td>
+                                                <td style="padding:12px 18px; font-weight:500">{{ $bookingRooms }}</td>
+                                                <td style="padding:12px 18px; color:var(--text-muted)">
+                                                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+                                                        <span style="color:var(--text-main); font-weight:500">{{ $booking->customer_name }}</span>
+                                                        @if($booking->is_consumed)
+                                                            <span style="padding:2px 6px; border-radius:10px; background:#e8f5e9; color:#2e7d32; font-size:9px; font-weight:600; text-transform:uppercase">Consumed</span>
+                                                        @else
+                                                            <span style="padding:2px 6px; border-radius:10px; background:#e3f2fd; color:#1565c0; font-size:9px; font-weight:600; text-transform:uppercase">Active</span>
+                                                        @endif
+                                                    </div>
+                                                </td>
+                                                <td style="padding:12px 18px; text-align:right; white-space:nowrap">
+                                                    <a href="{{ route('advances.receipt', $booking) }}" style="font-size:12px; color:var(--accent); text-decoration:none">Voucher PDF</a>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            @else
+                                <div style="padding: 24px; text-align:center; color:var(--text-muted); font-size:13px">No bookings scheduled for today.</div>
+                            @endif
+                        </div>
+                    </div>
+
                     <!-- Recent Invoices -->
                     <div style="border:1px solid var(--border-color); background:var(--bg-card); display:flex; flex-direction:column">
                         <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; align-items:baseline; justify-content:space-between">
@@ -163,9 +217,15 @@
                                     </thead>
                                     <tbody>
                                         @foreach($upcomingBookings as $booking)
+                                            @php
+                                                $upcomingRooms = $booking->rooms->pluck('room_number')->filter()->implode(', ');
+                                                if ($upcomingRooms === '') {
+                                                    $upcomingRooms = $booking->room->room_number ?? 'N/A';
+                                                }
+                                            @endphp
                                             <tr style="border-bottom:1px solid var(--border-color)">
                                                 <td style="padding:12px 18px; font-weight:500">{{ \Carbon\Carbon::parse($booking->booking_date)->format('d M Y') }}</td>
-                                                <td style="padding:12px 18px; color:var(--text-muted)">{{ $booking->room->room_number ?? 'N/A' }}</td>
+                                                <td style="padding:12px 18px; color:var(--text-muted)">{{ $upcomingRooms }}</td>
                                                 <td style="padding:12px 18px; color:var(--text-muted)">
                                                     <div style="display:flex; align-items:center; gap:8px">
                                                         <span>{{ $booking->customer_name }}</span>

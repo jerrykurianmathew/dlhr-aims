@@ -753,6 +753,9 @@ class ZohoBooksService
             [$zohoAccountId, $paymentMode] = $this->resolvePaymentAccountAndMode((int) $advance->payment_method_id);
             $customerId = $this->resolveCustomerIdForClient($advance->client_id ? (int) $advance->client_id : null);
 
+            // Zoho Books India expects exact label 'UPI' for custom UPI mode; lowercase 'upi' can fall back to 'check'.
+            $effectivePaymentMode = strcasecmp($paymentMode, 'upi') === 0 ? 'UPI' : $paymentMode;
+
             $zohoTaxId = null;
             if ($advance->gstRate && (float) $advance->gstRate->rate_percentage > 0) {
                 if (empty($advance->gstRate->zoho_tax_id)) {
@@ -772,7 +775,7 @@ class ZohoBooksService
 
             $payload = [
                 'customer_id' => $customerId,
-                'payment_mode' => $paymentMode,
+                'payment_mode' => $effectivePaymentMode,
                 'account_id' => $zohoAccountId,
                 'amount' => round((float) $advance->amount, 2),
                 'date' => $advance->date,
@@ -791,6 +794,8 @@ class ZohoBooksService
             if ($paymentId === '') {
                 throw new RuntimeException('Zoho Books did not return a payment_id for the customer advance.');
             }
+
+            $returnedPaymentMode = $created['payment']['payment_mode'] ?? null;
 
             $advance->update([
                 'zoho_payment_id' => $paymentId,
@@ -814,6 +819,9 @@ class ZohoBooksService
                 "{$label} ({$advance->customer_name})",
                 [
                     'zoho_payment_id' => $paymentId,
+                    'payment_mode_sent' => $effectivePaymentMode,
+                    'payment_mode_saved' => $returnedPaymentMode,
+                    'account_zoho_payment_mode' => $advance->paymentMethod?->zoho_payment_mode,
                     'amount' => round((float) $advance->amount, 2),
                     'taxable_amount' => $advance->taxable_amount !== null ? round((float) $advance->taxable_amount, 2) : null,
                     'gst_amount' => $advance->gst_amount !== null ? round((float) $advance->gst_amount, 2) : null,

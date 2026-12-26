@@ -43,9 +43,15 @@ class DashboardController extends Controller
         $totalClients = Client::count();
 
         $recentInvoices = Invoice::with('client')->latest('invoice_date')->take(5)->get();
-        $upcomingBookings = Advance::with('room')
+        $todayBookings = Advance::with(['rooms', 'room'])
+            ->whereDate('booking_date', Carbon::today())
+            ->orderBy('date', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $upcomingBookings = Advance::with(['rooms', 'room'])
             ->whereNotNull('booking_date')
-            ->where('booking_date', '>=', Carbon::today())
+            ->where('booking_date', '>', Carbon::today())
             ->orderBy('booking_date', 'asc')
             ->take(5)
             ->get();
@@ -68,6 +74,7 @@ class DashboardController extends Controller
             'todayInvoicesCount',
             'totalClients',
             'recentInvoices',
+            'todayBookings',
             'upcomingBookings',
             'occupiedRooms',
             'totalRooms'

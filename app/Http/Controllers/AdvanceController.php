@@ -29,7 +29,7 @@ class AdvanceController extends Controller
 
         switch ($sort) {
             case 'booking_date':
-                $query->orderBy('booking_date', $direction);
+                $query->orderBy('booking_date', $direction)->orderBy('advances.id', $direction);
                 break;
             case 'customer_name':
                 $query->orderBy('customer_name', $direction);

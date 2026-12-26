@@ -26,7 +26,8 @@
                         @if(auth()->user()?->canWriteOperations())
                             <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
                         @endif
-                        <x-sortable-header column="date" title="Voucher & Dates" defaultDirection="desc" :isDefault="true" />
+                        <x-sortable-header column="date" title="Voucher & Paid Date" defaultDirection="desc" :isDefault="true" />
+                        <x-sortable-header column="booking_date" title="Booked Date" defaultDirection="desc" />
                         <th style="padding:12px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:0.05em">Room</th>
                         <x-sortable-header column="customer_name" title="Customer" />
                         <x-sortable-header column="amount" title="Amount & GST" align="right" defaultDirection="desc" />
@@ -45,7 +46,9 @@
                                 <div style="font-family:'IBM Plex Mono',monospace; font-size:11.5px; font-weight:600; color:var(--accent)">{{ $advance->receipt_number }}</div>
                             @endif
                             <div>Paid: {{ \Carbon\Carbon::parse($advance->date)->format('d M Y') }}</div>
-                            <div style="font-size:11px; color:var(--text-muted)">Booked: {{ $advance->booking_date ? \Carbon\Carbon::parse($advance->booking_date)->format('d M Y') : 'N/A' }}</div>
+                        </td>
+                        <td style="padding:12px 16px; white-space:nowrap">
+                            {{ $advance->booking_date ? \Carbon\Carbon::parse($advance->booking_date)->format('d M Y') : '-' }}
                         </td>
                         <td style="padding:12px 16px">
                             <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:var(--border-light); font-size:11px; font-weight:500">
@@ -120,7 +123,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" style="padding:32px 16px; text-align:center; color:var(--text-muted)">
+                        <td colspan="{{ auth()->user()?->canWriteOperations() ? 8 : 7 }}" style="padding:32px 16px; text-align:center; color:var(--text-muted)">
                             No advances recorded. <a href="{{ route('advances.create') }}" style="color:var(--accent); text-decoration:none">Record one now</a>
                         </td>
                     </tr>
