@@ -59,7 +59,8 @@
             :root[data-theme="dark"] .theme-logo {
                 filter: brightness(0) invert(1);
             }
-            body { font-family: 'IBM Plex Sans', sans-serif; color: var(--text-main); }
+            html, body { background: var(--bg-app); color: var(--text-main); overflow-x: clip; }
+            body { font-family: 'IBM Plex Sans', sans-serif; }
             @media print {
                 .noprint { display: none !important; }
                 .print-only { display: block !important; }
@@ -104,7 +105,7 @@
                     </header>
                 @endif
 
-                <div class="p-4 md:p-7 md:pb-14 min-w-0">
+                <div class="p-4 md:p-7 md:pb-14 min-w-0 max-w-full">
                     @if(session('success'))
                         <div style="margin-bottom:20px; padding:12px 16px; background:oklch(0.95 0.05 150); border:1px solid oklch(0.85 0.1 150); color:oklch(0.4 0.1 150); border-radius:2px; font-size:14px">
                             {{ session('success') }}
