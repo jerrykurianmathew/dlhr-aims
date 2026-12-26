@@ -384,4 +384,76 @@ class GstAndZohoFlowTest extends TestCase
             $this->actingAs($admin)->get($path)->assertOk();
         }
     }
+
+    public function test_reconcile_month_fetches_advance_detail_for_gst_tax_check(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(function ($request) {
+            $path = (string) parse_url($request->url(), PHP_URL_PATH);
+
+            if (str_ends_with($path, '/invoices')) {
+                return Http::response([
+                    'code' => 0,
+                    'invoices' => [],
+                    'page_context' => ['has_more_page' => false],
+                ]);
+            }
+
+            if (str_ends_with($path, '/customerpayments/Z_ADV_1')) {
+                return Http::response([
+                    'code' => 0,
+                    'payment' => [
+                        'payment_id' => 'Z_ADV_1',
+                        'tax_id' => 'TAX_GST5',
+                        'tax_name' => 'GST5',
+                    ],
+                ]);
+            }
+
+            if (str_ends_with($path, '/customerpayments/Z_ADV_2')) {
+                return Http::response([
+                    'code' => 0,
+                    'payment' => [
+                        'payment_id' => 'Z_ADV_2',
+                        'tax_id' => '',
+                        'tax_name' => '',
+                    ],
+                ]);
+            }
+
+            if (str_ends_with($path, '/customerpayments')) {
+                return Http::response([
+                    'code' => 0,
+                    'customerpayments' => [
+                        [
+                            'payment_id' => 'Z_ADV_1',
+                            'date' => '2026-12-20',
+                            'is_advance_payment' => true,
+                            'amount' => 1000,
+                            'unused_amount' => 1000,
+                            'payment_mode' => 'UPI',
+                            'reference_number' => 'RV-1',
+                        ],
+                        [
+                            'payment_id' => 'Z_ADV_2',
+                            'date' => '2026-12-20',
+                            'is_advance_payment' => true,
+                            'amount' => 1000,
+                            'unused_amount' => 1000,
+                            'payment_mode' => 'UPI',
+                            'reference_number' => 'RV-2',
+                        ],
+                    ],
+                    'page_context' => ['has_more_page' => false],
+                ]);
+            }
+
+            return Http::response(['code' => 0]);
+        });
+
+        $rec = app(ZohoBooksService::class)->reconcileMonth('2026-12-01', '2026-12-31');
+
+        $this->assertCount(1, $rec['zoho_advances_missing_tax']);
+        $this->assertSame('Z_ADV_2', $rec['zoho_advances_missing_tax'][0]['payment_id']);
+    }
 }

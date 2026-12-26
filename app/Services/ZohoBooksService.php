@@ -1601,6 +1601,7 @@ class ZohoBooksService
         $orphanZohoAdvances = [];
         $duplicateRefAdvances = [];
         $unappliedConsumedAdvances = [];
+        $detailChecks = 0;
         foreach ($zohoAdvances as $zp) {
             $pid = (string) ($zp['payment_id'] ?? '');
             $ref = trim((string) ($zp['reference_number'] ?? ''));
@@ -1617,8 +1618,22 @@ class ZohoBooksService
                     'zoho' => $zp,
                 ];
             }
-            if (($zp['tax_id'] ?? '') === '' && empty($zp['tax_name'])) {
-                $advancesMissingTax[] = $zp;
+            $hasTaxFields = array_key_exists('tax_id', $zp) || array_key_exists('tax_name', $zp);
+            if ($hasTaxFields) {
+                if (($zp['tax_id'] ?? '') === '' && empty($zp['tax_name'])) {
+                    $advancesMissingTax[] = $zp;
+                }
+            } elseif ($pid !== '' && $detailChecks < 40) {
+                $detailChecks++;
+                try {
+                    $detail = $this->request('GET', "customerpayments/{$pid}");
+                    $paymentDetail = is_array($detail['payment'] ?? null) ? $detail['payment'] : [];
+                    if (($paymentDetail['tax_id'] ?? '') === '' && empty($paymentDetail['tax_name'])) {
+                        $advancesMissingTax[] = $zp;
+                    }
+                } catch (Throwable) {
+                    // Skip flagging on transient detail lookup errors instead of reporting false positives.
+                }
             }
         }
 
