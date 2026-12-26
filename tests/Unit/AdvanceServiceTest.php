@@ -6,6 +6,7 @@ use App\Models\Advance;
 use App\Models\GstRate;
 use App\Services\AdvanceService;
 use App\Services\ZohoBooksService;
+use App\Support\IndianMoney;
 use PHPUnit\Framework\TestCase;
 
 class AdvanceServiceTest extends TestCase
@@ -48,5 +49,24 @@ class AdvanceServiceTest extends TestCase
         $empty = new Advance(['guest_phone' => '']);
         $empty->setRelation('client', null);
         $this->assertNull($empty->whatsappPhone());
+    }
+
+    public function test_indian_money_to_words_and_interstate_and_upi_qr(): void
+    {
+        $this->assertSame('Rupees Zero Only', IndianMoney::toWords(0.0));
+        $this->assertSame('Rupees One Lakh Twenty Three Thousand Four Hundred Fifty Six and Seventy Five Paise Only', IndianMoney::toWords(123456.75));
+        $this->assertSame('Rupees One Crore Only', IndianMoney::toWords(10000000.0));
+
+        $this->assertFalse(IndianMoney::isInterState('32ABCDE1234F1Z5'));
+        $this->assertFalse(IndianMoney::isInterState(null));
+        $this->assertFalse(IndianMoney::isInterState(''));
+        $this->assertTrue(IndianMoney::isInterState('29ABCDE1234F1Z5'));
+        $this->assertTrue(IndianMoney::isInterState('27ABCDE1234F1Z5'));
+
+        $qr = IndianMoney::upiQrDataUri('resort@upi', 'Dream Land Hill Residency', 2100.00, 'INV-2612-0001');
+        $this->assertNotNull($qr);
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $qr);
+        $this->assertNull(IndianMoney::upiQrDataUri('', 'Resort', 100.0));
+        $this->assertNull(IndianMoney::upiQrDataUri('resort@upi', 'Resort', 0.0));
     }
 }

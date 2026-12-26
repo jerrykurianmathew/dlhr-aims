@@ -28,7 +28,8 @@
         </div>
 
         <!-- Property Settings -->
-        <div x-show="tab === 'property'" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
+        <div x-show="tab === 'property'" style="display:flex; flex-direction:column; gap:20px">
+        <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
             <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
                 <h2 style="margin:0; font-size:15px; font-weight:600">Property Details</h2>
             </div>
@@ -57,6 +58,27 @@
                         <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Property GST Number</label>
                         <input type="text" name="property_gst" value="{{ old('property_gst', $propertySettings['property_gst']) }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main)">
                     </div>
+                    <div style="padding-top:12px; border-top:1px dashed var(--border-color); font-size:12px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.05em">
+                        Invoice Bank &amp; UPI QR Payment Details
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div style="display:flex; flex-direction:column; gap:6px">
+                            <label style="font-size:12px; font-weight:500; color:var(--text-muted)">UPI ID <span style="font-weight:400">(prints dynamic QR on unpaid Invoice PDFs)</span></label>
+                            <input type="text" name="property_upi_id" value="{{ old('property_upi_id', $propertySettings['property_upi_id'] ?? '') }}" placeholder="e.g. resort@upi" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:6px">
+                            <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Bank Name</label>
+                            <input type="text" name="property_bank_name" value="{{ old('property_bank_name', $propertySettings['property_bank_name'] ?? '') }}" placeholder="e.g. Federal Bank, Munnar" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main)">
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:6px">
+                            <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Bank Account Number</label>
+                            <input type="text" name="property_bank_account" value="{{ old('property_bank_account', $propertySettings['property_bank_account'] ?? '') }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:6px">
+                            <label style="font-size:12px; font-weight:500; color:var(--text-muted)">IFSC Code</label>
+                            <input type="text" name="property_bank_ifsc" value="{{ old('property_bank_ifsc', $propertySettings['property_bank_ifsc'] ?? '') }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; font-family:'IBM Plex Mono',monospace; background:var(--bg-app); color:var(--text-main)">
+                        </div>
+                    </div>
                     <div style="display:flex; flex-direction:column; gap:6px">
                         <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Property Logo</label>
                         @if(!empty($propertySettings['property_logo']))
@@ -72,6 +94,16 @@
                     </div>
                 </form>
             </div>
+        </div>
+        @if(auth()->user()?->isAdmin())
+            <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; padding:16px 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px">
+                <div>
+                    <div style="font-size:14px; font-weight:600">Database Backup (Sanitized JSON)</div>
+                    <div style="font-size:12px; color:var(--text-muted); margin-top:2px">Downloads invoices, advances, expenses, clients, rooms, recurring templates &amp; logs. Excludes passwords and Zoho OAuth secrets.</div>
+                </div>
+                <a href="{{ route('settings.backup') }}" style="padding:8px 14px; background:var(--accent); color:white; font-size:12.5px; font-weight:500; border-radius:2px; text-decoration:none">Download JSON Backup</a>
+            </div>
+        @endif
         </div>
 
         <!-- Profile Settings -->

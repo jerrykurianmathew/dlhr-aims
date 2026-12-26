@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Models\Advance;
+use App\Models\Client;
 use App\Models\GstRate;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\InvoicePayment;
 use App\Models\Room;
+use App\Support\IndianMoney;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -60,6 +62,8 @@ class InvoiceService
             }
 
             $clientId = !empty($data['client_id']) ? (int) $data['client_id'] : null;
+            $client = $clientId ? Client::find($clientId) : null;
+            $isInterState = IndianMoney::isInterState($client?->gst_number);
 
             $invoice = Invoice::create([
                 'invoice_number' => $data['invoice_number'] ?? $this->generateNextInvoiceNumber(),
@@ -69,6 +73,7 @@ class InvoiceService
                 'client_id' => $clientId,
                 'client_name' => $clientId ? null : ($data['client_name'] ?? null),
                 'customer_notes' => $data['customer_notes'] ?? null,
+                'source' => isset($data['source']) && trim((string) $data['source']) !== '' ? trim((string) $data['source']) : null,
                 'advance_paid' => $advancePaid,
                 'payment_method_id' => $data['payment_method_id'] ?? null,
                 'split_payment_amount' => !empty($data['split_payment_amount']) ? (float) $data['split_payment_amount'] : null,
@@ -78,6 +83,7 @@ class InvoiceService
 
             $totalTaxable = 0.0;
             $totalGst = 0.0;
+            $totalIgst = 0.0;
 
             foreach ($data['items'] as $itemData) {
                 $room = Room::findOrFail($itemData['room_id']);
@@ -100,16 +106,25 @@ class InvoiceService
                 $taxableAmount = round(max(0.0, $baseAmount - $discountAmount), 2);
                 $gstRate = GstRate::findOrFail($itemData['gst_rate_id']);
                 $gstPercentage = (float) $gstRate->rate_percentage;
-                $halfPercentage = $gstPercentage / 2;
 
-                // Round CGST and SGST per line identically to Zoho Books India tax_group rounding
-                $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
-                $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
-                $gstAmount = round($cgst + $sgst, 2);
+                if ($isInterState) {
+                    $cgst = 0.0;
+                    $sgst = 0.0;
+                    $igst = round($taxableAmount * ($gstPercentage / 100), 2);
+                    $gstAmount = $igst;
+                } else {
+                    $halfPercentage = $gstPercentage / 2;
+                    // Round CGST and SGST per line identically to Zoho Books India tax_group rounding
+                    $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                    $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                    $igst = 0.0;
+                    $gstAmount = round($cgst + $sgst, 2);
+                }
                 $totalItemAmount = round($taxableAmount + $gstAmount, 2);
 
                 $totalTaxable += $taxableAmount;
                 $totalGst += $gstAmount;
+                $totalIgst += $igst;
 
                 InvoiceItem::create([
                     'invoice_id' => $invoice->id,
@@ -122,6 +137,7 @@ class InvoiceService
                     'amount' => $taxableAmount,
                     'cgst' => $cgst,
                     'sgst' => $sgst,
+                    'igst' => $igst,
                     'total' => $totalItemAmount,
                 ]);
             }
@@ -136,6 +152,7 @@ class InvoiceService
             $invoice->update([
                 'taxable_amount' => $totalTaxable,
                 'gst_amount' => $totalGst,
+                'igst_amount' => $totalIgst,
                 'total_amount' => $totalAmount,
                 'balance_due' => $balanceDue,
                 'payment_amount' => $paymentAmount,

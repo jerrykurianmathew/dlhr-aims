@@ -125,6 +125,40 @@
             <canvas id="financialChart" style="max-height: 400px;"></canvas>
         </div>
 
+        <!-- Booking Source / Channel Revenue Breakdown -->
+        <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow:hidden">
+            <div style="padding:14px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
+                <h2 style="margin:0; font-size:15px; font-weight:600">Booking Source / Channel Revenue</h2>
+                <div style="font-size:11.5px; color:var(--text-muted)">Invoiced revenue grouped by booking channel for selected period</div>
+            </div>
+            <div style="overflow-x:auto">
+                <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+                    <thead>
+                        <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
+                            <th style="padding:10px 16px; font-weight:500; color:var(--text-muted)">Channel</th>
+                            <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Invoices</th>
+                            <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Revenue Excl. GST (₹)</th>
+                            <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Gross Billed (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($channelBreakdown ?? [] as $ch)
+                            <tr style="border-bottom:1px solid var(--border-color)">
+                                <td style="padding:10px 16px; font-weight:500">{{ $ch->channel }}</td>
+                                <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ $ch->invoice_count }}</td>
+                                <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($ch->revenue, 2) }}</td>
+                                <td style="padding:10px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($ch->gross_total, 2) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="4" style="padding:20px 16px; text-align:center; color:var(--text-muted)">No invoices in this period.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
         <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
         <script>
             document.addEventListener("DOMContentLoaded", function() {
@@ -266,6 +300,7 @@
                                     <th style="padding:10px 14px; font-weight:500; color:var(--text-muted)">Place of Supply</th>
                                     <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Rate</th>
                                     <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Taxable (₹)</th>
+                                    <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">IGST (₹)</th>
                                     <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">CGST (₹)</th>
                                     <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">SGST (₹)</th>
                                     <th style="padding:10px 14px; font-weight:500; color:var(--text-muted); text-align:right">Invoice Total (₹)</th>
@@ -281,13 +316,14 @@
                                         <td style="padding:10px 14px; color:var(--text-muted)">{{ $row->place_of_supply }}</td>
                                         <td style="padding:10px 14px; text-align:right">{{ $row->rate_percentage }}%</td>
                                         <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->taxable_value, 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->igst ?? 0, 2) }}</td>
                                         <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->cgst, 2) }}</td>
                                         <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->sgst, 2) }}</td>
                                         <td style="padding:10px 14px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($row->invoice_value, 2) }}</td>
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="10" style="padding:20px 14px; text-align:center; color:var(--text-muted)">No B2B invoices (with Client GSTIN) in this period.</td>
+                                        <td colspan="11" style="padding:20px 14px; text-align:center; color:var(--text-muted)">No B2B invoices (with Client GSTIN) in this period.</td>
                                     </tr>
                                 @endforelse
                             </tbody>
@@ -296,6 +332,7 @@
                                     <tr style="background:var(--hover-bg); border-top:2px solid var(--border-color); font-weight:600">
                                         <td colspan="6" style="padding:10px 14px">B2B Totals</td>
                                         <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2b->sum('taxable_value'), 2) }}</td>
+                                        <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2b->sum('igst'), 2) }}</td>
                                         <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2b->sum('cgst'), 2) }}</td>
                                         <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2b->sum('sgst'), 2) }}</td>
                                         <td style="padding:10px 14px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1B2b->unique('invoice_id')->sum('invoice_value'), 2) }}</td>
@@ -377,6 +414,7 @@
                                     <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Total Qty (Nights)</th>
                                     <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Rate</th>
                                     <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Taxable Value (₹)</th>
+                                    <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">IGST (₹)</th>
                                     <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">CGST (₹)</th>
                                     <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">SGST (₹)</th>
                                     <th style="padding:10px 16px; font-weight:500; color:var(--text-muted); text-align:right">Total Value (₹)</th>
@@ -391,13 +429,14 @@
                                         <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ $row->total_quantity }}</td>
                                         <td style="padding:10px 16px; text-align:right">{{ $row->rate_percentage }}%</td>
                                         <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->taxable_value, 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->igst ?? 0, 2) }}</td>
                                         <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->cgst, 2) }}</td>
                                         <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($row->sgst, 2) }}</td>
                                         <td style="padding:10px 16px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums">{{ number_format($row->total_value, 2) }}</td>
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="9" style="padding:20px 16px; text-align:center; color:var(--text-muted)">No SAC data available for this period.</td>
+                                        <td colspan="10" style="padding:20px 16px; text-align:center; color:var(--text-muted)">No SAC data available for this period.</td>
                                     </tr>
                                 @endforelse
                             </tbody>
@@ -408,6 +447,7 @@
                                         <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ $gstr1Hsn->sum('total_quantity') }}</td>
                                         <td style="padding:10px 16px"></td>
                                         <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Hsn->sum('taxable_value'), 2) }}</td>
+                                        <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Hsn->sum('igst'), 2) }}</td>
                                         <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Hsn->sum('cgst'), 2) }}</td>
                                         <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Hsn->sum('sgst'), 2) }}</td>
                                         <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ number_format($gstr1Hsn->sum('total_value'), 2) }}</td>

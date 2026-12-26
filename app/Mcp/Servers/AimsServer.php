@@ -3,18 +3,21 @@
 namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\AddInvoicePaymentTool;
+use App\Mcp\Tools\CancelAdvanceTool;
 use App\Mcp\Tools\CreateAdvanceTool;
 use App\Mcp\Tools\CreateClientTool;
 use App\Mcp\Tools\CreateExpenseTool;
 use App\Mcp\Tools\CreateExpensesTool;
 use App\Mcp\Tools\CreateInvoiceTool;
 use App\Mcp\Tools\CreateInvoicesTool;
+use App\Mcp\Tools\GetBookingCalendarTool;
 use App\Mcp\Tools\GetInvoiceTool;
 use App\Mcp\Tools\GetReferenceDataTool;
 use App\Mcp\Tools\GetReportSummaryTool;
 use App\Mcp\Tools\ListExpensesTool;
 use App\Mcp\Tools\ListInvoicesTool;
 use App\Mcp\Tools\ListUnconsumedAdvancesTool;
+use App\Mcp\Tools\ReconcileZohoTool;
 use App\Mcp\Tools\SearchClientsTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
@@ -45,15 +48,18 @@ class AimsServer extends Server
     protected array $tools = [
         GetReferenceDataTool::class,
         SearchClientsTool::class,
+        GetBookingCalendarTool::class,
         ListUnconsumedAdvancesTool::class,
         ListInvoicesTool::class,
         GetInvoiceTool::class,
         ListExpensesTool::class,
         GetReportSummaryTool::class,
+        ReconcileZohoTool::class,
         CreateInvoiceTool::class,
         CreateInvoicesTool::class,
         AddInvoicePaymentTool::class,
         CreateAdvanceTool::class,
+        CancelAdvanceTool::class,
         CreateExpenseTool::class,
         CreateExpensesTool::class,
         CreateClientTool::class,

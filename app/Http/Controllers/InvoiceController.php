@@ -11,6 +11,7 @@ use App\Models\Account;
 use App\Models\EventLog;
 use App\Services\InvoiceService;
 use App\Services\ZohoBooksService;
+use App\Support\IndianMoney;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -25,8 +26,42 @@ class InvoiceController extends Controller
     {
         $sort = $request->query('sort', 'invoice_date');
         $direction = strtolower($request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
+        $search = trim((string) $request->query('search', ''));
+        $statusFilter = trim((string) $request->query('status', ''));
+        $zohoStatus = trim((string) $request->query('zoho_status', ''));
+        $startDate = trim((string) $request->query('start_date', ''));
+        $endDate = trim((string) $request->query('end_date', ''));
 
         $query = Invoice::with(['client', 'advances:id,invoice_id,zoho_applied_at,zoho_payment_id,zoho_sync_error']);
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $like = '%' . $search . '%';
+                $q->where('invoice_number', 'like', $like)
+                    ->orWhere('client_name', 'like', $like)
+                    ->orWhereHas('client', fn ($cq) => $cq->where('name', 'like', $like)->orWhere('company_name', 'like', $like));
+            });
+        }
+
+        match ($statusFilter) {
+            'paid' => $query->where('balance_due', '<=', 0.009),
+            'unpaid' => $query->where('balance_due', '>', 0.009),
+            default => null,
+        };
+
+        match ($zohoStatus) {
+            'synced' => $query->whereNotNull('zoho_invoice_id')->whereNull('zoho_sync_error'),
+            'unlinked' => $query->whereNull('zoho_invoice_id'),
+            'failed' => $query->whereNotNull('zoho_sync_error'),
+            default => null,
+        };
+
+        if ($startDate !== '') {
+            $query->whereDate('invoice_date', '>=', $startDate);
+        }
+        if ($endDate !== '') {
+            $query->whereDate('invoice_date', '<=', $endDate);
+        }
 
         switch ($sort) {
             case 'invoice_number':
@@ -50,7 +85,7 @@ class InvoiceController extends Controller
         }
 
         $invoices = $query->paginate(20)->withQueryString();
-        return view('invoices.index', compact('invoices'));
+        return view('invoices.index', compact('invoices', 'search', 'statusFilter', 'zohoStatus', 'startDate', 'endDate'));
     }
 
 
@@ -103,6 +138,7 @@ class InvoiceController extends Controller
                     'id' => $adv->id,
                     'client_id' => $adv->client_id,
                     'customer_name' => $adv->customer_name,
+                    'source' => $adv->source,
                     'check_in_date' => $adv->booking_date ?: date('Y-m-d'),
                     'check_out_date' => $adv->check_out_date ?: '',
                     'gst_rate_id' => $adv->gst_rate_id ?: ($gstRates->first()->id ?? ''),
@@ -131,6 +167,7 @@ class InvoiceController extends Controller
             'client_id' => 'nullable|exists:clients,id|required_without:client_name',
             'client_name' => 'nullable|string|max:255|required_without:client_id',
             'customer_notes' => 'nullable|string',
+            'source' => 'nullable|string|max:40',
             'items' => 'required|array|min:1',
             'items.*.room_id' => 'required|exists:rooms,id',
             'items.*.nights' => 'required|integer|min:1',
@@ -204,6 +241,7 @@ class InvoiceController extends Controller
             'client_id' => 'nullable|exists:clients,id|required_without:client_name',
             'client_name' => 'nullable|string|max:255|required_without:client_id',
             'customer_notes' => 'nullable|string',
+            'source' => 'nullable|string|max:40',
             'items' => 'required|array|min:1',
             'items.*.room_id' => 'required|exists:rooms,id',
             'items.*.nights' => 'required|integer|min:1',
@@ -223,6 +261,9 @@ class InvoiceController extends Controller
         ]);
 
         DB::transaction(function () use ($validated, $invoice, $request) {
+            $clientObj = !empty($validated['client_id']) ? Client::find($validated['client_id']) : null;
+            $isInterState = IndianMoney::isInterState($clientObj?->gst_number);
+
             $invoice->update([
                 'invoice_date' => $validated['invoice_date'],
                 'check_in_date' => $validated['check_in_date'] ?? null,
@@ -230,6 +271,7 @@ class InvoiceController extends Controller
                 'client_id' => !empty($validated['client_id']) ? $validated['client_id'] : null,
                 'client_name' => !empty($validated['client_id']) ? null : ($validated['client_name'] ?? null),
                 'customer_notes' => $validated['customer_notes'],
+                'source' => isset($validated['source']) && trim((string) $validated['source']) !== '' ? trim((string) $validated['source']) : null,
                 'advance_paid' => (float) ($validated['advance_paid'] ?? 0),
                 'payment_method_id' => $validated['payment_method_id'],
                 'split_payment_amount' => !empty($validated['split_payment_amount']) ? (float)$validated['split_payment_amount'] : null,
@@ -242,6 +284,7 @@ class InvoiceController extends Controller
 
             $totalTaxable = 0;
             $totalGst = 0;
+            $totalIgst = 0;
 
             foreach ($validated['items'] as $itemData) {
                 $baseAmount = $itemData['nights'] * $itemData['base_rate'];
@@ -258,15 +301,24 @@ class InvoiceController extends Controller
                 $taxableAmount = round(max(0.0, $baseAmount - $discountAmount), 2);
                 $gstRate = GstRate::find($itemData['gst_rate_id']);
                 $gstPercentage = $gstRate ? (float) $gstRate->rate_percentage : 0.0;
-                $halfPercentage = $gstPercentage / 2;
 
-                $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
-                $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
-                $gstAmount = round($cgst + $sgst, 2);
+                if ($isInterState) {
+                    $cgst = 0.0;
+                    $sgst = 0.0;
+                    $igst = round($taxableAmount * ($gstPercentage / 100), 2);
+                    $gstAmount = $igst;
+                } else {
+                    $halfPercentage = $gstPercentage / 2;
+                    $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                    $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
+                    $igst = 0.0;
+                    $gstAmount = round($cgst + $sgst, 2);
+                }
                 $totalItemAmount = round($taxableAmount + $gstAmount, 2);
 
                 $totalTaxable += $taxableAmount;
                 $totalGst += $gstAmount;
+                $totalIgst += $igst;
 
                 InvoiceItem::create([
                     'invoice_id' => $invoice->id,
@@ -279,6 +331,7 @@ class InvoiceController extends Controller
                     'amount' => $taxableAmount,
                     'cgst' => $cgst,
                     'sgst' => $sgst,
+                    'igst' => $igst,
                     'total' => $totalItemAmount,
                 ]);
             }
@@ -295,6 +348,7 @@ class InvoiceController extends Controller
             $invoice->update([
                 'taxable_amount' => $totalTaxable,
                 'gst_amount' => $totalGst,
+                'igst_amount' => $totalIgst,
                 'total_amount' => $totalAmount,
                 'balance_due' => $balanceDue,
                 'payment_amount' => $paymentAmount,

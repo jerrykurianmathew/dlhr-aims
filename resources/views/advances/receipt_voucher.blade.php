@@ -94,6 +94,12 @@
                             <td style="padding:3px 0"><strong>Payment Mode:</strong></td>
                             <td class="text-right">{{ $advance->paymentMethod->name ?? 'N/A' }}</td>
                         </tr>
+                        @if($advance->source)
+                        <tr>
+                            <td style="padding:3px 0"><strong>Source:</strong></td>
+                            <td class="text-right">{{ $advance->source }}</td>
+                        </tr>
+                        @endif
                         @if($advance->invoice)
                         <tr>
                             <td style="padding:3px 0"><strong>Adjusted Against:</strong></td>
@@ -153,6 +159,11 @@
         </tr>
     </table>
     <div style="clear: both;"></div>
+
+    <div style="margin-top: 16px; font-size: 12px;">
+        <strong>Amount in Words:</strong>
+        <span style="color:#555;">{{ \App\Support\IndianMoney::toWords((float) $advance->amount) }}</span>
+    </div>
 
     <div class="note">
         Issued under Section 31(3)(d) &amp; Section 13(2) of the CGST Act, 2017. This advance amount (inclusive of applicable GST) will be adjusted against the final Tax Invoice issued at checkout.

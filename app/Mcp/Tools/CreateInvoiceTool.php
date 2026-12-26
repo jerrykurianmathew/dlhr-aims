@@ -31,6 +31,7 @@ class CreateInvoiceTool extends AimsTool
             'check_in_date' => $schema->string()->description('Optional check-in date (YYYY-MM-DD).'),
             'check_out_date' => $schema->string()->description('Optional check-out date (YYYY-MM-DD, on or after check_in_date).'),
             'customer_notes' => $schema->string()->max(2000)->description('Optional notes or terms for the customer.'),
+            'source' => $schema->string()->max(40)->description('Optional booking source/channel (e.g. Direct, Walk-in, Booking.com, MakeMyTrip, Agoda, Goibibo, Agent / Driver, Other).'),
             'items' => $schema->array()
                 ->items($schema->object([
                     'room_id' => $schema->integer()->min(1)->description('Room ID (provide either room_id or room_number).'),
@@ -79,6 +80,7 @@ class CreateInvoiceTool extends AimsTool
             'client_id' => ['nullable', 'integer', 'exists:clients,id', 'required_without:client_name'],
             'client_name' => ['nullable', 'string', 'max:255', 'required_without:client_id'],
             'customer_notes' => ['nullable', 'string', 'max:2000'],
+            'source' => ['nullable', 'string', 'max:40'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.room_id' => ['nullable', 'integer', 'exists:rooms,id', 'required_without:items.*.room_number'],
             'items.*.room_number' => ['nullable', 'string', 'max:50', 'required_without:items.*.room_id'],

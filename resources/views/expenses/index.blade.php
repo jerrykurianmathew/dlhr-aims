@@ -18,6 +18,7 @@
                 <button type="button" onclick="submitBulkCategory()" style="padding:8px 12px; background:var(--accent); color:white; font-size:12.5px; font-weight:500; cursor:pointer; border:none; border-radius:2px">Apply Category</button>
                 <button id="delete-selected-btn" onclick="submitBulkDelete()" style="padding:8px 14px; background:oklch(0.6 0.15 20); color:white; font-size:12.5px; font-weight:500; cursor:pointer; border:none; letter-spacing:0.01em; border-radius:2px;">Delete Selected</button>
             </div>
+            <a href="{{ route('recurring-expenses.index') }}" style="padding:8px 14px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); text-decoration:none; font-size:12.5px; font-weight:500; border-radius:2px">Recurring Templates</a>
             <a href="{{ route('expenses.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New Expense</a>
         </div>
         @endif

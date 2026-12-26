@@ -169,8 +169,13 @@
                         </td>
                         <td style="padding:12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($item->amount, 2) }}</td>
                         <td style="padding:12px; text-align:right">
-                            <div style="font-variant-numeric:tabular-nums">₹{{ number_format($item->cgst + $item->sgst, 2) }}</div>
-                            <div style="font-size:11px; color:var(--text-muted)">{{ $item->gstRate->rate_percentage ?? 0 }}%</div>
+                            @if((float) ($item->igst ?? 0) > 0)
+                                <div style="font-variant-numeric:tabular-nums">₹{{ number_format($item->igst, 2) }}</div>
+                                <div style="font-size:11px; color:var(--text-muted)">IGST {{ $item->gstRate->rate_percentage ?? 0 }}%</div>
+                            @else
+                                <div style="font-variant-numeric:tabular-nums">₹{{ number_format($item->cgst + $item->sgst, 2) }}</div>
+                                <div style="font-size:11px; color:var(--text-muted)">{{ $item->gstRate->rate_percentage ?? 0 }}%</div>
+                            @endif
                         </td>
                         <td style="padding:12px; text-align:right; font-variant-numeric:tabular-nums; font-weight:500">₹{{ number_format($item->total, 2) }}</td>
                     </tr>
@@ -179,16 +184,51 @@
         </table>
 
         <!-- Totals -->
-        <div style="display:flex; justify-content:flex-end">
+        <div style="display:flex; justify-content:space-between; gap:24px; flex-wrap:wrap; align-items:flex-start">
+            <div style="flex:1; min-width:220px; font-size:12.5px; display:flex; flex-direction:column; gap:12px">
+                <div>
+                    <div style="font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.04em">Amount in Words</div>
+                    <div style="margin-top:3px; color:var(--text-main); font-style:italic">{{ \App\Support\IndianMoney::toWords((float) $invoice->total_amount) }}</div>
+                </div>
+                @if($invoice->source)
+                    <div style="font-size:12px; color:var(--text-muted)">Booking Source: <strong style="color:var(--text-main)">{{ $invoice->source }}</strong></div>
+                @endif
+                @php
+                    $showUpi = (string) \App\Models\Setting::get('property_upi_id', '');
+                    $showBankName = (string) \App\Models\Setting::get('property_bank_name', '');
+                    $showBankAcct = (string) \App\Models\Setting::get('property_bank_account', '');
+                    $showBankIfsc = (string) \App\Models\Setting::get('property_bank_ifsc', '');
+                @endphp
+                @if($showUpi !== '' || $showBankName !== '' || $showBankAcct !== '' || $showBankIfsc !== '')
+                    <div style="padding:10px 12px; border:1px solid var(--border-color); background:var(--bg-app); font-size:12px; line-height:1.5; border-radius:2px">
+                        <div style="font-weight:600; margin-bottom:2px">Bank / UPI Details</div>
+                        @if($showBankName !== '') <div>Bank: {{ $showBankName }}</div> @endif
+                        @if($showBankAcct !== '') <div>A/C: {{ $showBankAcct }}</div> @endif
+                        @if($showBankIfsc !== '') <div>IFSC: {{ $showBankIfsc }}</div> @endif
+                        @if($showUpi !== '') <div>UPI: <span style="font-family:'IBM Plex Mono',monospace">{{ $showUpi }}</span></div> @endif
+                    </div>
+                @endif
+            </div>
             <table style="width:300px; border-collapse:collapse; font-size:14px">
                 <tr>
                     <td style="padding:6px 12px; color:var(--text-muted)">Total Taxable Value</td>
                     <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->taxable_amount, 2) }}</td>
                 </tr>
+                @if((float) ($invoice->igst_amount ?? 0) > 0)
                 <tr>
-                    <td style="padding:6px 12px; color:var(--text-muted)">Total GST Amount</td>
-                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->gst_amount, 2) }}</td>
+                    <td style="padding:6px 12px; color:var(--text-muted)">IGST Amount</td>
+                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->igst_amount, 2) }}</td>
                 </tr>
+                @else
+                <tr>
+                    <td style="padding:6px 12px; color:var(--text-muted)">CGST Amount</td>
+                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->items->sum('cgst'), 2) }}</td>
+                </tr>
+                <tr>
+                    <td style="padding:6px 12px; color:var(--text-muted)">SGST Amount</td>
+                    <td style="padding:6px 12px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($invoice->items->sum('sgst'), 2) }}</td>
+                </tr>
+                @endif
                 @if($invoice->adjustment != 0)
                 <tr>
                     <td style="padding:6px 12px; color:var(--text-muted)">Adjustment</td>

@@ -234,8 +234,13 @@
                     </td>
                     <td class="text-right">{{ number_format($item->amount, 2) }}</td>
                     <td class="text-right">
-                        {{ number_format($item->cgst + $item->sgst, 2) }}<br>
-                        <span style="font-size: 10px; color: #666;">{{ $item->gstRate->rate_percentage ?? 0 }}%</span>
+                        @if((float) ($item->igst ?? 0) > 0)
+                            {{ number_format($item->igst, 2) }}<br>
+                            <span style="font-size: 10px; color: #666;">IGST {{ $item->gstRate->rate_percentage ?? 0 }}%</span>
+                        @else
+                            {{ number_format($item->cgst + $item->sgst, 2) }}<br>
+                            <span style="font-size: 10px; color: #666;">{{ $item->gstRate->rate_percentage ?? 0 }}%</span>
+                        @endif
                     </td>
                     <td class="text-right"><strong>{{ number_format($item->total, 2) }}</strong></td>
                 </tr>
@@ -248,10 +253,21 @@
             <td style="color: #666;">Total Taxable Value</td>
             <td class="text-right">{{ number_format($invoice->taxable_amount, 2) }}</td>
         </tr>
+        @if((float) ($invoice->igst_amount ?? 0) > 0)
         <tr>
-            <td style="color: #666;">Total GST Amount</td>
-            <td class="text-right">{{ number_format($invoice->gst_amount, 2) }}</td>
+            <td style="color: #666;">IGST Amount</td>
+            <td class="text-right">{{ number_format($invoice->igst_amount, 2) }}</td>
         </tr>
+        @else
+        <tr>
+            <td style="color: #666;">CGST Amount</td>
+            <td class="text-right">{{ number_format($invoice->items->sum('cgst'), 2) }}</td>
+        </tr>
+        <tr>
+            <td style="color: #666;">SGST Amount</td>
+            <td class="text-right">{{ number_format($invoice->items->sum('sgst'), 2) }}</td>
+        </tr>
+        @endif
         @if($invoice->adjustment != 0)
         <tr>
             <td style="color: #666;">Adjustment</td>
@@ -305,6 +321,43 @@
     </table>
 
     <div style="clear: both;"></div>
+
+    @php
+        $upiId = (string) \App\Models\Setting::get('property_upi_id', '');
+        $bankName = (string) \App\Models\Setting::get('property_bank_name', '');
+        $bankAccount = (string) \App\Models\Setting::get('property_bank_account', '');
+        $bankIfsc = (string) \App\Models\Setting::get('property_bank_ifsc', '');
+        $qrAmount = (float) ($invoice->balance_due > 0 ? $invoice->balance_due : 0);
+        $upiQr = ($upiId !== '' && $qrAmount > 0)
+            ? \App\Support\IndianMoney::upiQrDataUri($upiId, (string) \App\Models\Setting::get('property_name', 'Dream Land Hill Residency'), $qrAmount, $invoice->invoice_number)
+            : null;
+    @endphp
+
+    <table style="width: 100%; margin-top: 22px; border-collapse: collapse;">
+        <tr>
+            <td style="vertical-align: top; padding-right: 16px; font-size: 12px;">
+                <div style="margin-bottom: 10px;">
+                    <strong>Amount in Words:</strong><br>
+                    <span style="color: #555;">{{ \App\Support\IndianMoney::toWords((float) $invoice->total_amount) }}</span>
+                </div>
+                @if($bankName !== '' || $bankAccount !== '' || $bankIfsc !== '' || $upiId !== '')
+                    <div style="padding: 10px 12px; border: 1px solid #e5e5e5; background: #fafafa; font-size: 11px; line-height: 1.55;">
+                        <strong>Payment / Bank Details</strong><br>
+                        @if($bankName !== '') Bank: {{ $bankName }}<br> @endif
+                        @if($bankAccount !== '') Account No: {{ $bankAccount }}<br> @endif
+                        @if($bankIfsc !== '') IFSC: {{ $bankIfsc }}<br> @endif
+                        @if($upiId !== '') UPI ID: {{ $upiId }} @endif
+                    </div>
+                @endif
+            </td>
+            @if($upiQr)
+                <td style="width: 130px; vertical-align: top; text-align: center; border: 1px solid #e5e5e5; padding: 8px;">
+                    <img src="{{ $upiQr }}" alt="Scan to pay via UPI" style="width: 105px; height: 105px;">
+                    <div style="font-size: 9.5px; color: #666; margin-top: 4px;">Scan to pay &#8377;{{ number_format($qrAmount, 2) }}</div>
+                </td>
+            @endif
+        </tr>
+    </table>
 
     @if($invoice->customer_notes)
     <div class="notes">

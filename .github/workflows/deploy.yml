@@ -76,7 +76,7 @@ jobs:
           EOF
 
           # Remove files we don't want to upload
-          rm -rf .git node_modules tests database/database.sqlite .env
+          rm -rf .git node_modules tests database/database.sqlite .env .agents *.sql fix_remaining_colors.php theme_refactor.php unguard.php
 
           # Zip everything
           zip -qq -r deploy.zip .

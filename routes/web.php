@@ -8,6 +8,7 @@ use App\Http\Controllers\InvoicePaymentController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\RecurringExpenseController;
 use App\Http\Controllers\AdvanceController;
 use App\Http\Controllers\BookingCalendarController;
 use App\Http\Controllers\ReportController;
@@ -66,6 +67,12 @@ Route::middleware('auth')->group(function () {
         Route::post('expenses/{expense}/sync-zoho', [ExpenseController::class, 'syncZoho'])->name('expenses.sync-zoho');
         Route::resource('expenses', ExpenseController::class)->except(['index', 'show']);
 
+        // Recurring Expenses
+        Route::get('recurring-expenses', [RecurringExpenseController::class, 'index'])->name('recurring-expenses.index');
+        Route::post('recurring-expenses', [RecurringExpenseController::class, 'store'])->name('recurring-expenses.store');
+        Route::post('recurring-expenses/{recurringExpense}/log', [RecurringExpenseController::class, 'logNow'])->name('recurring-expenses.log');
+        Route::delete('recurring-expenses/{recurringExpense}', [RecurringExpenseController::class, 'destroy'])->name('recurring-expenses.destroy');
+
         // Advances write
         Route::post('advances/bulk-delete', [AdvanceController::class, 'bulkDelete'])->name('advances.bulk-delete');
         Route::post('advances/{advance}/sync-zoho', [AdvanceController::class, 'syncZoho'])->name('advances.sync-zoho');
@@ -74,6 +81,8 @@ Route::middleware('auth')->group(function () {
 
         // Zoho bulk sync & manual invoice link
         Route::post('zoho/sync-pending', [ZohoReconcileController::class, 'syncPending'])->name('zoho.sync-pending');
+        Route::post('zoho/link-all-matched', [ZohoReconcileController::class, 'linkAllMatched'])->name('zoho.link-all-matched');
+        Route::post('zoho/mark-applied', [ZohoReconcileController::class, 'markAppliedFromZoho'])->name('zoho.mark-applied');
         Route::post('zoho/invoices/{invoice}/link', [ZohoReconcileController::class, 'linkInvoice'])->name('zoho.invoices.link');
     });
 
@@ -129,6 +138,9 @@ Route::middleware('auth')->group(function () {
         // Event Logs
         Route::get('event-logs', [EventLogController::class, 'index'])->name('event-logs.index');
         Route::delete('event-logs', [EventLogController::class, 'clear'])->name('event-logs.clear');
+
+        // Sanitized JSON Backup
+        Route::get('settings/backup', [SettingController::class, 'downloadBackup'])->name('settings.backup');
     });
 });
 

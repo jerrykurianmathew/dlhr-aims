@@ -162,6 +162,26 @@
                 </div>
             </div>
 
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div style="display:flex; flex-direction:column; gap:8px">
+                    <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Booking Source / Channel</label>
+                    <select name="source" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                        <option value="">Unspecified</option>
+                        @foreach(\App\Support\IndianMoney::BOOKING_SOURCES as $src)
+                            <option value="{{ $src }}" {{ old('source', $advance->source) === $src ? 'selected' : '' }}>{{ $src }}</option>
+                        @endforeach
+                    </select>
+                    @error('source') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:8px; justify-content:flex-end">
+                    <label style="display:flex; align-items:flex-start; gap:8px; font-size:12.5px; color:var(--text-muted); cursor:pointer; padding-bottom:6px">
+                        <input type="checkbox" name="allow_overlap" value="1" {{ old('allow_overlap') ? 'checked' : '' }} style="margin-top:2px">
+                        <span>Allow intentional room overlap (double-booking override)</span>
+                    </label>
+                </div>
+            </div>
+
             <div style="display:flex; flex-direction:column; gap:8px">
                 <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Notes <span style="font-weight:400">(optional)</span></label>
                 <textarea name="notes" rows="2" placeholder="Driver contact, special requests, payment reference..." style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">{{ old('notes', $advance->notes) }}</textarea>

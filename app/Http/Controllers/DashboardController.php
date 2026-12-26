@@ -75,6 +75,38 @@ class DashboardController extends Controller
         $todayGst = (float) Invoice::whereDate('invoice_date', $today)->sum('gst_amount');
         $todayInvoicesCount = Invoice::whereDate('invoice_date', $today)->count();
 
+        // Live Occupancy Strip derived from booking dates (active/consumed advances + invoices)
+        $todayStr = $today->toDateString();
+        $arrivalsToday = Advance::whereDate('booking_date', $todayStr)
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
+            ->count();
+        $departuresToday = Advance::whereDate('check_out_date', $todayStr)
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
+            ->count()
+            + Invoice::whereDate('check_out_date', $todayStr)
+                ->whereDoesntHave('advances', fn ($q) => $q->whereDate('check_out_date', $todayStr))
+                ->count();
+
+        $inHouseRoomIds = Advance::with(['rooms:id', 'room:id'])
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
+            ->whereNotNull('booking_date')
+            ->whereDate('booking_date', '<=', $todayStr)
+            ->where(function ($q) use ($todayStr) {
+                $q->where(fn ($i) => $i->whereNotNull('check_out_date')->whereDate('check_out_date', '>', $todayStr))
+                    ->orWhere(fn ($i) => $i->whereNull('check_out_date')->whereDate('booking_date', '=', $todayStr));
+            })
+            ->get()
+            ->flatMap(fn (Advance $a) => $a->rooms->pluck('id')->isNotEmpty() ? $a->rooms->pluck('id') : ($a->room_id ? [$a->room_id] : []))
+            ->unique()
+            ->values();
+
+        $liveOccupancy = [
+            'arrivals_today' => $arrivalsToday,
+            'departures_today' => $departuresToday,
+            'in_house_rooms' => $inHouseRoomIds->count(),
+            'available_today' => max(0, $totalRooms - $inHouseRoomIds->count()),
+        ];
+
         // Day book (cash & bank entries, visible to Admin / CA)
         $dayBookEntries = collect();
         $dayBookClosing = 0.0;
@@ -145,7 +177,8 @@ class DashboardController extends Controller
             'dayBookEntries',
             'dayBookClosing',
             'dayBookSummary',
-            'zohoSyncIssues'
+            'zohoSyncIssues',
+            'liveOccupancy'
         ));
     }
 

@@ -8,6 +8,16 @@
             @if($zohoConfigured)
                 <a href="{{ route('zoho.reconcile', ['month' => $month, 'compare' => 1]) }}" style="padding:8px 14px; background:var(--accent); color:white; text-decoration:none; font-size:12.5px; font-weight:500; border-radius:2px">Run Live Compare</a>
                 @if(auth()->user()?->canWriteOperations())
+                    <form action="{{ route('zoho.link-all-matched') }}" method="POST" style="margin:0" onsubmit="return confirm('Bulk-link all exact-matched historical invoices for {{ $month }} to existing Zoho invoice IDs?');">
+                        @csrf
+                        <input type="hidden" name="month" value="{{ $month }}">
+                        <button type="submit" style="padding:8px 14px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Link All Exact Matches</button>
+                    </form>
+                    <form action="{{ route('zoho.mark-applied') }}" method="POST" style="margin:0" onsubmit="return confirm('Check Zoho Books for {{ $month }} advances with unused_amount = 0 and mark them as applied in AIMS?');">
+                        @csrf
+                        <input type="hidden" name="month" value="{{ $month }}">
+                        <button type="submit" style="padding:8px 14px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Mark Applied from Zoho</button>
+                    </form>
                     <form action="{{ route('zoho.sync-pending') }}" method="POST" style="margin:0" onsubmit="return confirm('Attempt to sync up to 25 pending/failed advances, invoices, and expenses to Zoho Books?');">
                         @csrf
                         <button type="submit" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Sync Pending Batch (max 25)</button>

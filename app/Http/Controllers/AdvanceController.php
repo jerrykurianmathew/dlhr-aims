@@ -8,6 +8,7 @@ use App\Models\Client;
 use App\Models\GstRate;
 use App\Models\Room;
 use App\Services\AdvanceService;
+use App\Services\BookingOverlapService;
 use App\Services\ZohoBooksService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ class AdvanceController extends Controller
 {
     public function __construct(
         protected AdvanceService $advanceService,
+        protected BookingOverlapService $bookingOverlapService,
         protected ZohoBooksService $zohoBooksService,
     ) {}
 
@@ -93,10 +95,25 @@ class AdvanceController extends Controller
             'customer_name' => 'nullable|string|max:255|required_without:client_id',
             'guest_phone' => 'nullable|string|max:30',
             'notes' => 'nullable|string|max:1000',
+            'source' => 'nullable|string|max:40',
             'amount' => 'required|numeric|min:0.01',
             'gst_rate_id' => 'nullable|exists:gst_rates,id',
             'payment_method_id' => 'nullable|exists:accounts,id',
         ]);
+
+        if (!$request->boolean('allow_overlap') && !empty($validated['booking_date'])) {
+            $overlaps = $this->bookingOverlapService->findOverlaps(
+                $validated['room_ids'],
+                $validated['booking_date'],
+                $validated['check_out_date'] ?? null,
+            );
+            if ($overlaps->isNotEmpty()) {
+                $desc = $overlaps->map(fn (Advance $a) => ($a->receipt_number ?: 'ADV-' . $a->id) . " ({$a->customer_name}, Rooms: {$a->roomNumbersLabel()}, {$a->booking_date}" . ($a->check_out_date ? " to {$a->check_out_date}" : '') . ')')->implode('; ');
+                return back()->withInput()->withErrors([
+                    'booking_date' => "Double-booking warning! Overlaps with existing active booking(s): {$desc}. Tick 'Allow intentional overlap' below if this is deliberate.",
+                ]);
+            }
+        }
 
         $this->advanceService->createAdvance($validated);
 
@@ -126,10 +143,26 @@ class AdvanceController extends Controller
             'customer_name' => 'nullable|string|max:255|required_without:client_id',
             'guest_phone' => 'nullable|string|max:30',
             'notes' => 'nullable|string|max:1000',
+            'source' => 'nullable|string|max:40',
             'amount' => 'required|numeric|min:0.01',
             'gst_rate_id' => 'nullable|exists:gst_rates,id',
             'payment_method_id' => 'nullable|exists:accounts,id',
         ]);
+
+        if (!$request->boolean('allow_overlap') && !empty($validated['booking_date'])) {
+            $overlaps = $this->bookingOverlapService->findOverlaps(
+                $validated['room_ids'],
+                $validated['booking_date'],
+                $validated['check_out_date'] ?? null,
+                $advance->id,
+            );
+            if ($overlaps->isNotEmpty()) {
+                $desc = $overlaps->map(fn (Advance $a) => ($a->receipt_number ?: 'ADV-' . $a->id) . " ({$a->customer_name}, Rooms: {$a->roomNumbersLabel()}, {$a->booking_date}" . ($a->check_out_date ? " to {$a->check_out_date}" : '') . ')')->implode('; ');
+                return back()->withInput()->withErrors([
+                    'booking_date' => "Double-booking warning! Overlaps with existing active booking(s): {$desc}. Tick 'Allow intentional overlap' below if this is deliberate.",
+                ]);
+            }
+        }
 
         $this->advanceService->updateAdvance($advance, $validated);
 

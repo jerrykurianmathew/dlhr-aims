@@ -39,6 +39,15 @@
                                 <label style="font-size:12px; font-weight:500">Check-out Date</label>
                                 <input type="date" name="check_out_date" value="{{ $invoice->check_out_date }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
                             </div>
+                            <div style="display:flex; flex-direction:column; gap:6px; flex:1">
+                                <label style="font-size:12px; font-weight:500">Booking Source</label>
+                                <select name="source" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                    <option value="">Unspecified</option>
+                                    @foreach(\App\Support\IndianMoney::BOOKING_SOURCES as $src)
+                                        <option value="{{ $src }}" {{ old('source', $invoice->source) === $src ? 'selected' : '' }}>{{ $src }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
                         </div>
 
                         <div style="display:flex; flex-direction:column; gap:8px">
@@ -58,6 +67,9 @@
                                         <option value="{{ $client->id }}" {{ (old('client_id', $invoice->client_id) == $client->id) ? 'selected' : '' }}>{{ $client->name }} ({{ $client->phone ?? $client->email }})</option>
                                     @endforeach
                                 </select>
+                                <div x-show="isInterStateClient()" style="margin-top:4px; font-size:11.5px; color:oklch(0.42 0.14 250); font-weight:500">
+                                    Inter-state GSTIN detected (outside Kerala 32) — saved invoice will charge <strong>IGST</strong> instead of CGST + SGST.
+                                </div>
                             </div>
 
                             <div x-show="clientMode === 'custom'" style="display:flex; flex-direction:column; gap:4px">
@@ -292,6 +304,7 @@
         };
         
         window.unconsumedAdvancesMap = @json($unconsumedAdvances);
+        window.clientGstMap = @json($clients->mapWithKeys(fn ($c) => [(string) $c->id => (string) ($c->gst_number ?? '')]));
 
         function invoiceBuilder() {
             return {
@@ -347,6 +360,12 @@
                     const advClient = adv.client_id ? parseInt(adv.client_id) : 0;
                     const isChecked = this.appliedAdvanceIds.includes(String(adv.id)) || this.appliedAdvanceIds.includes(Number(adv.id));
                     return isChecked && invClient !== advClient;
+                },
+
+                isInterStateClient() {
+                    if (this.clientMode !== 'select' || !this.selectedClientId) return false;
+                    const gst = (window.clientGstMap[String(this.selectedClientId)] || '').trim();
+                    return gst.length >= 2 && /^\d{2}/.test(gst) && gst.substring(0, 2) !== '32';
                 },
 
                 addItem() {

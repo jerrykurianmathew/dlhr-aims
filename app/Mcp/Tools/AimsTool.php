@@ -98,6 +98,8 @@ abstract class AimsTool extends Tool
             'client_name' => $invoice->client_display_name,
             'taxable_amount' => round((float) $invoice->taxable_amount, 2),
             'gst_amount' => round((float) $invoice->gst_amount, 2),
+            'igst_amount' => round((float) ($invoice->igst_amount ?? 0), 2),
+            'source' => $invoice->source,
             'adjustment' => round((float) ($invoice->adjustment ?? 0), 2),
             'total_amount' => round((float) $invoice->total_amount, 2),
             'advance_paid' => round((float) ($invoice->advance_paid ?? 0), 2),
@@ -131,6 +133,7 @@ abstract class AimsTool extends Tool
                 'taxable_amount' => round((float) $item->amount, 2),
                 'cgst' => round((float) $item->cgst, 2),
                 'sgst' => round((float) $item->sgst, 2),
+                'igst' => round((float) ($item->igst ?? 0), 2),
                 'total' => round((float) $item->total, 2),
             ])->values()->all();
 

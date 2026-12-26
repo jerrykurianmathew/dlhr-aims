@@ -21,6 +21,10 @@
 /storage/*.key
 /storage/pail
 /vendor
+*.sql
+fix_remaining_colors.php
+theme_refactor.php
+unguard.php
 _ide_helper.php
 Homestead.json
 Homestead.yaml

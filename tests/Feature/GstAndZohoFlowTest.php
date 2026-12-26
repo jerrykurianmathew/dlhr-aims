@@ -8,7 +8,9 @@ use App\Models\Client;
 use App\Models\GstRate;
 use App\Models\Room;
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\AdvanceService;
+use App\Services\BookingOverlapService;
 use App\Services\InvoiceService;
 use App\Services\ReportService;
 use App\Services\ZohoBooksService;
@@ -255,5 +257,81 @@ class GstAndZohoFlowTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Match the client');
         app(ZohoBooksService::class)->syncInvoice($invoice);
+    }
+
+    public function test_interstate_igst_source_and_booking_overlap_detection(): void
+    {
+        $kaClient = Client::create([
+            'name' => 'Bangalore Corp',
+            'gst_number' => '29ABCDE1234F1Z5',
+        ]);
+
+        $invoice = app(InvoiceService::class)->createInvoice([
+            'invoice_date' => '2026-12-26',
+            'client_id' => $kaClient->id,
+            'source' => 'Booking.com',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        $item = $invoice->items()->first();
+        $this->assertSame('Booking.com', $invoice->source);
+        $this->assertSame(100.0, (float) $invoice->igst_amount);
+        $this->assertSame(100.0, (float) $invoice->gst_amount);
+        $this->assertSame(100.0, (float) $item->igst);
+        $this->assertSame(0.0, (float) $item->cgst);
+        $this->assertSame(0.0, (float) $item->sgst);
+
+        $advService = app(AdvanceService::class);
+        $active = $advService->createAdvance([
+            'date' => '2026-12-20',
+            'booking_date' => '2026-12-28',
+            'check_out_date' => '2026-12-30',
+            'customer_name' => 'First Guest',
+            'source' => 'MakeMyTrip',
+            'amount' => 1050.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+        $this->assertSame('MakeMyTrip', $active->source);
+
+        $overlapService = app(BookingOverlapService::class);
+        $conflicts = $overlapService->findOverlaps([$this->room->id], '2026-12-29', '2026-12-31');
+        $this->assertCount(1, $conflicts);
+
+        // Same-day checkout -> next check-in must NOT conflict
+        $turnover = $overlapService->findOverlaps([$this->room->id], '2026-12-30', '2027-01-01');
+        $this->assertCount(0, $turnover);
+
+        // Excluding the advance itself must NOT conflict
+        $selfExcluded = $overlapService->findOverlaps([$this->room->id], '2026-12-28', '2026-12-30', $active->id);
+        $this->assertCount(0, $selfExcluded);
+
+        // Cancelled advance must NOT conflict
+        $advService->cancelAdvance($active, 'Test cancel');
+        $afterCancel = $overlapService->findOverlaps([$this->room->id], '2026-12-28', '2026-12-30');
+        $this->assertCount(0, $afterCancel);
+    }
+
+    public function test_admin_backup_excludes_secrets_and_passwords(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $response = $this->actingAs($admin)->get(route('settings.backup'));
+
+        $response->assertOk();
+        $json = $response->streamedContent();
+        $data = json_decode($json, true);
+
+        $this->assertIsArray($data);
+        $settingKeys = collect($data['settings'])->pluck('key')->all();
+        $this->assertNotContains('zoho_client_secret', $settingKeys);
+        $this->assertNotContains('zoho_refresh_token', $settingKeys);
+        $this->assertArrayNotHasKey('password', $data['users'][0]);
+        $this->assertArrayNotHasKey('remember_token', $data['users'][0]);
     }
 }

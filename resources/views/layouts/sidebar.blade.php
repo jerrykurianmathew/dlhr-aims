@@ -52,6 +52,16 @@
             <span style="position:relative; font-size:13px; font-weight:500">Expenses</span>
         </a>
 
+        @if(auth()->user()?->canWriteOperations())
+        <a href="{{ route('recurring-expenses.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('recurring-expenses.*'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Recurring Expenses</span>
+        </a>
+        @endif
+
         <a href="{{ route('advances.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
             @if(request()->routeIs('advances.*'))
                 <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>

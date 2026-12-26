@@ -76,6 +76,7 @@ class ReportController extends Controller
                 invoices.total_amount as invoice_value,
                 gst_rates.rate_percentage,
                 SUM(invoice_items.amount) as taxable_value,
+                SUM(invoice_items.igst) as igst,
                 SUM(invoice_items.cgst) as cgst,
                 SUM(invoice_items.sgst) as sgst,
                 SUM(invoice_items.total) as item_total
@@ -131,7 +132,7 @@ class ReportController extends Controller
                 gst_rates.rate_percentage,
                 SUM(invoice_items.nights) as total_quantity,
                 SUM(invoice_items.amount) as taxable_value,
-                0 as igst,
+                SUM(invoice_items.igst) as igst,
                 SUM(invoice_items.cgst) as cgst,
                 SUM(invoice_items.sgst) as sgst,
                 0 as cess,
@@ -193,6 +194,12 @@ class ReportController extends Controller
                 return $adv;
             });
 
+        $channelBreakdown = Invoice::whereBetween('invoice_date', [$startDate, $endDate])
+            ->selectRaw('COALESCE(NULLIF(source, ""), "Unspecified") as channel, COUNT(*) as invoice_count, SUM(taxable_amount + COALESCE(adjustment, 0)) as revenue, SUM(total_amount) as gross_total')
+            ->groupBy('channel')
+            ->orderByDesc('revenue')
+            ->get();
+
         return view('reports.index', array_merge($summary, compact(
             'gstSummary',
             'gstr1B2b',
@@ -200,6 +207,7 @@ class ReportController extends Controller
             'gstr1Hsn',
             'gstr1Advances11a',
             'gstr1Advances11b',
+            'channelBreakdown',
         )));
     }
 
@@ -225,6 +233,7 @@ class ReportController extends Controller
                     'Invoice Type',
                     'Rate',
                     'Taxable Value',
+                    'Integrated Tax Amount',
                     'Central Tax Amount',
                     'State/UT Tax Amount',
                     'Cess Amount',
@@ -244,6 +253,7 @@ class ReportController extends Controller
                         invoices.total_amount as invoice_value,
                         gst_rates.rate_percentage,
                         SUM(invoice_items.amount) as taxable_value,
+                        SUM(invoice_items.igst) as igst,
                         SUM(invoice_items.cgst) as cgst,
                         SUM(invoice_items.sgst) as sgst
                     ')
@@ -273,6 +283,7 @@ class ReportController extends Controller
                         'Regular',
                         number_format((float) $r->rate_percentage, 2, '.', ''),
                         number_format((float) $r->taxable_value, 2, '.', ''),
+                        number_format((float) $r->igst, 2, '.', ''),
                         number_format((float) $r->cgst, 2, '.', ''),
                         number_format((float) $r->sgst, 2, '.', ''),
                         '0.00',
@@ -340,6 +351,7 @@ class ReportController extends Controller
                         gst_rates.rate_percentage,
                         SUM(invoice_items.nights) as total_quantity,
                         SUM(invoice_items.amount) as taxable_value,
+                        SUM(invoice_items.igst) as igst,
                         SUM(invoice_items.cgst) as cgst,
                         SUM(invoice_items.sgst) as sgst,
                         SUM(invoice_items.total) as total_value
@@ -357,7 +369,7 @@ class ReportController extends Controller
                         number_format((float) $r->total_value, 2, '.', ''),
                         number_format((float) $r->rate_percentage, 2, '.', ''),
                         number_format((float) $r->taxable_value, 2, '.', ''),
-                        '0.00',
+                        number_format((float) $r->igst, 2, '.', ''),
                         number_format((float) $r->cgst, 2, '.', ''),
                         number_format((float) $r->sgst, 2, '.', ''),
                         '0.00',

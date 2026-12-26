@@ -13,6 +13,42 @@
     </x-slot>
 
     <div style="display:flex; flex-direction:column; gap:20px">
+        <form method="GET" action="{{ route('invoices.index') }}" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; background:var(--bg-card); border:1px solid var(--border-color); padding:14px 16px; border-radius:2px">
+            <div style="display:flex; flex-direction:column; gap:4px; flex:1; min-width:190px">
+                <label style="font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase">Search</label>
+                <input type="text" name="search" value="{{ $search ?? request('search') }}" placeholder="Invoice no or client name..." style="padding:7px 10px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+            </div>
+            <div style="display:flex; flex-direction:column; gap:4px">
+                <label style="font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase">Payment</label>
+                <select name="status" style="padding:7px 10px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                    <option value="">All</option>
+                    <option value="paid" {{ ($statusFilter ?? request('status')) === 'paid' ? 'selected' : '' }}>Paid</option>
+                    <option value="unpaid" {{ ($statusFilter ?? request('status')) === 'unpaid' ? 'selected' : '' }}>Balance Due</option>
+                </select>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:4px">
+                <label style="font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase">Zoho</label>
+                <select name="zoho_status" style="padding:7px 10px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                    <option value="">All</option>
+                    <option value="synced" {{ ($zohoStatus ?? request('zoho_status')) === 'synced' ? 'selected' : '' }}>Synced</option>
+                    <option value="unlinked" {{ ($zohoStatus ?? request('zoho_status')) === 'unlinked' ? 'selected' : '' }}>Unlinked</option>
+                    <option value="failed" {{ ($zohoStatus ?? request('zoho_status')) === 'failed' ? 'selected' : '' }}>Failed</option>
+                </select>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:4px">
+                <label style="font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase">From</label>
+                <input type="date" name="start_date" value="{{ $startDate ?? request('start_date') }}" style="padding:7px 10px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+            </div>
+            <div style="display:flex; flex-direction:column; gap:4px">
+                <label style="font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase">To</label>
+                <input type="date" name="end_date" value="{{ $endDate ?? request('end_date') }}" style="padding:7px 10px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+            </div>
+            <button type="submit" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; font-size:13px; font-weight:500; cursor:pointer; border-radius:2px">Filter</button>
+            @if(request()->filled('search') || request()->filled('status') || request()->filled('zoho_status') || request()->filled('start_date') || request()->filled('end_date'))
+                <a href="{{ route('invoices.index') }}" style="padding:8px 10px; font-size:12.5px; color:var(--text-muted); text-decoration:none">Reset</a>
+            @endif
+        </form>
+
         <div style="border:1px solid var(--border-color); background:var(--bg-card); overflow-x:auto">
             <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13.5px">
                 <thead>

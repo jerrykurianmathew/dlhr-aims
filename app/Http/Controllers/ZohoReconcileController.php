@@ -115,4 +115,88 @@ class ZohoReconcileController extends Controller
 
         return back()->with('success', "Linked {$invoice->invoice_number} to Zoho invoice {$validated['zoho_invoice_id']}.");
     }
+
+    public function linkAllMatched(Request $request)
+    {
+        if (!$this->zohoBooksService->isConfigured()) {
+            return back()->withErrors(['zoho' => 'Zoho Books is not connected yet.']);
+        }
+
+        $month = (string) $request->input('month', Carbon::now()->format('Y-m'));
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $month = Carbon::now()->format('Y-m');
+        }
+
+        $startDate = Carbon::createFromFormat('Y-m', $month)->startOfMonth()->toDateString();
+        $endDate = Carbon::createFromFormat('Y-m', $month)->endOfMonth()->toDateString();
+
+        try {
+            $rec = $this->zohoBooksService->reconcileMonth($startDate, $endDate);
+            $linked = 0;
+
+            foreach ($rec['unlinked_aims_invoices'] as $invoice) {
+                $match = $rec['match_suggestions'][$invoice->id] ?? null;
+                if ($match && !empty($match['invoice_id'])) {
+                    $invoice->update([
+                        'zoho_invoice_id' => (string) $match['invoice_id'],
+                        'zoho_synced_at' => now(),
+                        'zoho_sync_error' => null,
+                    ]);
+                    $linked++;
+                }
+            }
+
+            if ($linked > 0) {
+                EventLog::record(
+                    'zoho',
+                    'info',
+                    'zoho.invoices.bulk_linked',
+                    "Bulk-linked {$linked} historical invoice(s) for {$month} to existing Zoho invoices.",
+                    'zoho_reconcile',
+                    null,
+                    $month,
+                    ['linked_count' => $linked]
+                );
+            }
+
+            return back()->with('success', "Linked {$linked} exact-matched invoice(s) for {$month}.");
+        } catch (Throwable $e) {
+            return back()->withErrors(['zoho' => 'Bulk link failed: ' . $e->getMessage()]);
+        }
+    }
+
+    public function markAppliedFromZoho(Request $request)
+    {
+        if (!$this->zohoBooksService->isConfigured()) {
+            return back()->withErrors(['zoho' => 'Zoho Books is not connected yet.']);
+        }
+
+        $month = (string) $request->input('month', Carbon::now()->format('Y-m'));
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $month = Carbon::now()->format('Y-m');
+        }
+
+        $startDate = Carbon::createFromFormat('Y-m', $month)->startOfMonth()->toDateString();
+        $endDate = Carbon::createFromFormat('Y-m', $month)->endOfMonth()->toDateString();
+
+        try {
+            $zohoPayments = $this->zohoBooksService->fetchCustomerPaymentsForPeriod($startDate, $endDate);
+            $usedPaymentIds = collect($zohoPayments)
+                ->filter(fn (array $p): bool => !empty($p['is_advance_payment']) && (float) ($p['unused_amount'] ?? 0) <= 0.01)
+                ->pluck('payment_id')
+                ->map(fn ($v) => (string) $v)
+                ->all();
+
+            $updated = 0;
+            if ($usedPaymentIds !== []) {
+                $updated = Advance::whereIn('zoho_payment_id', $usedPaymentIds)
+                    ->whereNull('zoho_applied_at')
+                    ->update(['zoho_applied_at' => now()]);
+            }
+
+            return back()->with('success', "Marked {$updated} advance(s) as applied based on Zoho unused_amount = 0.");
+        } catch (Throwable $e) {
+            return back()->withErrors(['zoho' => 'Sync state check failed: ' . $e->getMessage()]);
+        }
+    }
 }

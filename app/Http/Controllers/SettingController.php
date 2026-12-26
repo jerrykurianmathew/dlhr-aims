@@ -11,7 +11,9 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\ZohoBooksService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class SettingController extends Controller
@@ -30,6 +32,10 @@ class SettingController extends Controller
             'property_logo' => Setting::get('property_logo', ''),
             'property_phone' => Setting::get('property_phone', ''),
             'property_email' => Setting::get('property_email', ''),
+            'property_upi_id' => Setting::get('property_upi_id', ''),
+            'property_bank_name' => Setting::get('property_bank_name', ''),
+            'property_bank_account' => Setting::get('property_bank_account', ''),
+            'property_bank_ifsc' => Setting::get('property_bank_ifsc', ''),
         ];
 
         $creds = $zohoBooksService->getCredentials();
@@ -72,6 +78,10 @@ class SettingController extends Controller
             'property_gst' => 'nullable|string|max:50',
             'property_phone' => 'nullable|string|max:50',
             'property_email' => 'nullable|email|max:255',
+            'property_upi_id' => 'nullable|string|max:100',
+            'property_bank_name' => 'nullable|string|max:150',
+            'property_bank_account' => 'nullable|string|max:60',
+            'property_bank_ifsc' => 'nullable|string|max:30',
             'property_logo' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5120',
         ]);
 
@@ -80,6 +90,10 @@ class SettingController extends Controller
         \App\Models\Setting::set('property_gst', $validated['property_gst'] ?? '');
         \App\Models\Setting::set('property_phone', $validated['property_phone'] ?? '');
         \App\Models\Setting::set('property_email', $validated['property_email'] ?? '');
+        \App\Models\Setting::set('property_upi_id', $validated['property_upi_id'] ?? '');
+        \App\Models\Setting::set('property_bank_name', $validated['property_bank_name'] ?? '');
+        \App\Models\Setting::set('property_bank_account', $validated['property_bank_account'] ?? '');
+        \App\Models\Setting::set('property_bank_ifsc', $validated['property_bank_ifsc'] ?? '');
 
         if ($request->hasFile('property_logo')) {
             $file = $request->file('property_logo');
@@ -255,5 +269,58 @@ class SettingController extends Controller
 
         $user->delete();
         return redirect()->back()->with('success', 'User account deleted.');
+    }
+
+    /**
+     * Stream a sanitized JSON snapshot of operational & master tables (excludes passwords and OAuth secrets).
+     */
+    public function downloadBackup(): StreamedResponse
+    {
+        $filename = 'dlhr-aims-backup-' . date('Y-m-d-His') . '.json';
+        $sensitiveKeys = ['zoho_client_secret', 'zoho_refresh_token'];
+
+        return response()->streamDownload(function () use ($sensitiveKeys) {
+            $tables = [
+                'rooms',
+                'gst_rates',
+                'accounts',
+                'expense_categories',
+                'clients',
+                'advances',
+                'advance_room',
+                'invoices',
+                'invoice_items',
+                'invoice_payments',
+                'expenses',
+                'recurring_expenses',
+                'event_logs',
+            ];
+
+            $payload = [
+                'generated_at' => now()->toIso8601String(),
+                'app' => config('app.name'),
+                'settings' => DB::table('settings')
+                    ->whereNotIn('key', $sensitiveKeys)
+                    ->get()
+                    ->all(),
+                'users' => DB::table('users')
+                    ->select('id', 'name', 'email', 'role', 'created_at', 'updated_at')
+                    ->get()
+                    ->all(),
+                'tables' => [],
+            ];
+
+            foreach ($tables as $table) {
+                try {
+                    $payload['tables'][$table] = DB::table($table)->get()->all();
+                } catch (Throwable) {
+                    $payload['tables'][$table] = [];
+                }
+            }
+
+            echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }, $filename, [
+            'Content-Type' => 'application/json; charset=UTF-8',
+        ]);
     }
 }

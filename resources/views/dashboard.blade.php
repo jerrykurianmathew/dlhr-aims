@@ -48,6 +48,38 @@
             </div>
         @endif
 
+        <!-- Live Occupancy Strip -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <a href="{{ route('bookings.calendar') }}" style="text-decoration:none; background:var(--bg-card); border:1px solid var(--border-color); padding:12px 16px; border-radius:2px; display:flex; justify-content:space-between; align-items:center">
+                <div>
+                    <div style="font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-muted)">Arrivals Today</div>
+                    <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; color:var(--accent); margin-top:2px">{{ $liveOccupancy['arrivals_today'] ?? 0 }}</div>
+                </div>
+                <span style="font-size:11px; color:var(--text-muted)">Check-in</span>
+            </a>
+            <a href="{{ route('bookings.calendar') }}" style="text-decoration:none; background:var(--bg-card); border:1px solid var(--border-color); padding:12px 16px; border-radius:2px; display:flex; justify-content:space-between; align-items:center">
+                <div>
+                    <div style="font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-muted)">In-House Rooms</div>
+                    <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; color:oklch(0.45 0.14 250); margin-top:2px">{{ $liveOccupancy['in_house_rooms'] ?? 0 }}</div>
+                </div>
+                <span style="font-size:11px; color:var(--text-muted)">of {{ $totalRooms }}</span>
+            </a>
+            <a href="{{ route('bookings.calendar') }}" style="text-decoration:none; background:var(--bg-card); border:1px solid var(--border-color); padding:12px 16px; border-radius:2px; display:flex; justify-content:space-between; align-items:center">
+                <div>
+                    <div style="font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-muted)">Departures Today</div>
+                    <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; color:oklch(0.5 0.14 55); margin-top:2px">{{ $liveOccupancy['departures_today'] ?? 0 }}</div>
+                </div>
+                <span style="font-size:11px; color:var(--text-muted)">Check-out</span>
+            </a>
+            <a href="{{ route('bookings.calendar') }}" style="text-decoration:none; background:var(--bg-card); border:1px solid var(--border-color); padding:12px 16px; border-radius:2px; display:flex; justify-content:space-between; align-items:center">
+                <div>
+                    <div style="font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-muted)">Available Today</div>
+                    <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; color:oklch(0.4 0.1 140); margin-top:2px">{{ $liveOccupancy['available_today'] ?? $totalRooms }}</div>
+                </div>
+                <span style="font-size:11px; color:var(--text-muted)">Calendar &rarr;</span>
+            </a>
+        </div>
+
         <!-- Dashboard A -->
         <div x-show="layout === 'A'" style="display:flex; flex-direction:column; gap:20px">
             @if(auth()->user()?->canViewTotals())

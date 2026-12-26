@@ -38,6 +38,15 @@
                                 <label style="font-size:12px; font-weight:500">Check-out Date</label>
                                 <input type="date" name="check_out_date" x-model="check_out_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
                             </div>
+                            <div style="display:flex; flex-direction:column; gap:6px; flex:1">
+                                <label style="font-size:12px; font-weight:500">Booking Source</label>
+                                <select name="source" x-model="source" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                    <option value="">Unspecified</option>
+                                    @foreach(\App\Support\IndianMoney::BOOKING_SOURCES as $src)
+                                        <option value="{{ $src }}">{{ $src }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
                         </div>
 
                         <div style="display:flex; flex-direction:column; gap:8px">
@@ -57,6 +66,9 @@
                                         <option value="{{ $client->id }}" {{ old('client_id') == $client->id ? 'selected' : '' }}>{{ $client->name }} ({{ $client->phone ?? $client->email }})</option>
                                     @endforeach
                                 </select>
+                                <div x-show="isInterStateClient()" style="margin-top:4px; font-size:11.5px; color:oklch(0.42 0.14 250); font-weight:500">
+                                    Inter-state GSTIN detected (outside Kerala 32) — saved invoice will charge <strong>IGST</strong> instead of CGST + SGST.
+                                </div>
                             </div>
 
                             <div x-show="clientMode === 'custom'" style="display:flex; flex-direction:column; gap:4px">
@@ -292,6 +304,7 @@
         
         window.unconsumedAdvancesMap = @json($unconsumedAdvances);
         window.prefillAdvance = @json($prefillAdvance ?? null);
+        window.clientGstMap = @json($clients->mapWithKeys(fn ($c) => [(string) $c->id => (string) ($c->gst_number ?? '')]));
 
         function invoiceBuilder() {
             const pf = window.prefillAdvance;
@@ -318,6 +331,7 @@
                 invoice_date: '{{ old('invoice_date', date('Y-m-d')) }}',
                 check_in_date: pf ? (pf.check_in_date || '') : '{{ old('check_in_date', '') }}',
                 check_out_date: pf ? (pf.check_out_date || '') : '{{ old('check_out_date', '') }}',
+                source: pf && pf.source ? pf.source : @js(old('source', '')),
                 payment_date: '{{ old('payment_date', old('invoice_date', date('Y-m-d'))) }}',
                 paymentDateManuallyEdited: {{ old('payment_date') && old('payment_date') !== old('invoice_date', date('Y-m-d')) ? 'true' : 'false' }},
                 applicableAdvances: [],
@@ -352,6 +366,12 @@
                     const advClient = adv.client_id ? parseInt(adv.client_id) : 0;
                     const isChecked = this.appliedAdvanceIds.includes(String(adv.id)) || this.appliedAdvanceIds.includes(Number(adv.id));
                     return isChecked && invClient !== advClient;
+                },
+
+                isInterStateClient() {
+                    if (this.clientMode !== 'select' || !this.selectedClientId) return false;
+                    const gst = (window.clientGstMap[String(this.selectedClientId)] || '').trim();
+                    return gst.length >= 2 && /^\d{2}/.test(gst) && gst.substring(0, 2) !== '32';
                 },
 
                 addItem() {
