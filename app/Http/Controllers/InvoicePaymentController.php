@@ -8,6 +8,7 @@ use App\Services\InvoiceService;
 use App\Services\ZohoBooksService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Throwable;
 
@@ -27,7 +28,11 @@ class InvoicePaymentController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $this->invoiceService->addPayment($invoice, $validated);
+        try {
+            $this->invoiceService->addPayment($invoice, $validated);
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['amount' => $e->getMessage()]);
+        }
 
         return back()->with('success', 'Payment added successfully.');
     }

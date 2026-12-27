@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Mcp\Servers\AimsServer;
+use App\Mcp\Tools\AddInvoicePaymentTool;
+use App\Mcp\Tools\CancelAdvanceTool;
 use App\Mcp\Tools\CreateAdvancesTool;
 use App\Mcp\Tools\UpdateInvoicesTool;
 use App\Mcp\Tools\UpdateInvoiceTool;
@@ -859,5 +861,343 @@ class GstAndZohoFlowTest extends TestCase
             ->assertHasErrors();
 
         $this->assertSame(2, Advance::count());
+    }
+
+    public function test_overpayment_guards_block_create_update_add_payment_and_zoho_sync(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Overpay',
+            'email' => 'admin-overpay@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $invoiceService = app(InvoiceService::class);
+
+        // 1. createInvoice blocks advance + payment > total
+        try {
+            $invoiceService->createInvoice([
+                'invoice_date' => '2026-12-27',
+                'client_name' => 'Overpay Create Guest',
+                'payment_amount' => 2500.00,
+                'payment_method_id' => $this->bankAccount->id,
+                'items' => [[
+                    'room_id' => $this->room->id,
+                    'nights' => 1,
+                    'base_rate' => 2000.00,
+                    'gst_rate_id' => $this->gst5->id,
+                ]],
+            ], false);
+            $this->fail('Expected InvalidArgumentException on createInvoice overpayment.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('exceeds', $e->getMessage());
+        }
+
+        // Create valid invoice: ₹2,100 total, ₹1,000 paid -> ₹1,100 remaining
+        $invoice = $invoiceService->createInvoice([
+            'invoice_date' => '2026-12-27',
+            'client_name' => 'Valid Guest',
+            'payment_amount' => 1000.00,
+            'payment_method_id' => $this->bankAccount->id,
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        // 2. updateInvoice blocks increasing payment beyond total
+        try {
+            $invoiceService->updateInvoice($invoice, ['payment_amount' => 2500.00], false);
+            $this->fail('Expected InvalidArgumentException on updateInvoice overpayment.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('exceeds', $e->getMessage());
+        }
+
+        // 3. addPayment & MCP add_invoice_payment block payment > remaining balance due
+        try {
+            $invoiceService->addPayment($invoice, [
+                'amount' => 1200.00,
+                'payment_date' => '2026-12-27',
+                'payment_method_id' => $this->cashAccount->id,
+            ]);
+            $this->fail('Expected InvalidArgumentException on addPayment overpayment.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('exceeds remaining balance due', $e->getMessage());
+        }
+
+        AimsServer::actingAs($admin)
+            ->tool(AddInvoicePaymentTool::class, [
+                'invoice_number' => $invoice->invoice_number,
+                'amount' => 1200.00,
+                'payment_date' => '2026-12-27',
+                'payment_method' => 'Cash',
+            ])
+            ->assertHasErrors();
+
+        // 4. Zoho sync pre-flight blocks already-corrupted overpaid invoice
+        $invoice->update(['payment_amount' => 2500.00]);
+        Http::preventStrayRequests();
+        Http::fake();
+        try {
+            app(ZohoBooksService::class)->syncInvoice($invoice);
+            $this->fail('Expected RuntimeException on syncInvoice overpayment.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('exceeds invoice total', $e->getMessage());
+        }
+    }
+
+    public function test_update_invoice_pushes_edits_linked_advance_and_payment_idempotently(): void
+    {
+        Setting::set('zoho_auto_sync', '1');
+
+        $admin = User::create([
+            'name' => 'Admin AutoSync All',
+            'email' => 'admin-autosync-all@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $advance = app(AdvanceService::class)->createAdvance([
+            'date' => '2026-12-25',
+            'booking_date' => '2026-12-27',
+            'customer_name' => 'Full Sync Guest',
+            'amount' => 1000.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+        $advance->update(['zoho_payment_id' => 'Z_ADV_ALREADY_APPLIED']);
+
+        $invoice = app(InvoiceService::class)->createInvoice([
+            'invoice_date' => '2026-12-27',
+            'client_name' => 'Full Sync Guest',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+        $invoice->update(['zoho_invoice_id' => 'Z_INV_FULL_1']);
+
+        $calls = [];
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use (&$calls) {
+            $path = (string) parse_url($request->url(), PHP_URL_PATH);
+            $calls[] = $request->method() . ' ' . $path;
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/invoices/Z_INV_FULL_1')) {
+                return Http::response([
+                    'code' => 0,
+                    'invoice' => [
+                        'invoice_id' => 'Z_INV_FULL_1',
+                        'line_items' => [['line_item_id' => 'Z_LINE_FULL_1']],
+                    ],
+                ]);
+            }
+            if ($request->method() === 'PUT' && str_ends_with($path, '/invoices/Z_INV_FULL_1')) {
+                return Http::response([
+                    'code' => 0,
+                    'invoice' => ['invoice_id' => 'Z_INV_FULL_1', 'total' => 2100.00],
+                ]);
+            }
+            // Simulate advance already applied to Z_INV_FULL_1 in Zoho
+            if ($request->method() === 'GET' && str_ends_with($path, '/customerpayments/Z_ADV_ALREADY_APPLIED')) {
+                return Http::response([
+                    'code' => 0,
+                    'payment' => [
+                        'payment_id' => 'Z_ADV_ALREADY_APPLIED',
+                        'unused_amount' => 0.0,
+                        'invoices' => [['invoice_id' => 'Z_INV_FULL_1', 'amount_applied' => 1000.0]],
+                    ],
+                ]);
+            }
+            if ($request->method() === 'POST' && str_ends_with($path, '/customerpayments')) {
+                return Http::response([
+                    'code' => 0,
+                    'payment' => ['payment_id' => 'Z_PAY_CHECKOUT_1'],
+                ]);
+            }
+
+            return Http::response(['code' => 0]);
+        });
+
+        AimsServer::actingAs($admin)
+            ->tool(UpdateInvoiceTool::class, [
+                'invoice_number' => $invoice->invoice_number,
+                'applied_advance_ids' => [$advance->id],
+                'payment_amount' => 1100.00,
+                'payment_method' => 'Cash',
+                'payment_date' => '2026-12-27',
+            ])
+            ->assertOk()
+            ->assertSee('Also updated in Zoho Books');
+
+        $invoice->refresh();
+        $advance->refresh();
+
+        $this->assertTrue(collect($calls)->contains(fn ($c) => str_starts_with($c, 'PUT ') && str_ends_with($c, '/invoices/Z_INV_FULL_1')));
+        $this->assertFalse(collect($calls)->contains(fn ($c) => str_contains($c, '/credits')));
+        $this->assertTrue(collect($calls)->contains(fn ($c) => str_starts_with($c, 'POST ') && str_ends_with($c, '/customerpayments')));
+        $this->assertNotNull($advance->zoho_applied_at);
+        $this->assertSame('Z_PAY_CHECKOUT_1', $invoice->zoho_payment_id);
+        $this->assertEquals(0.0, (float) $invoice->balance_due);
+    }
+
+    public function test_sync_pending_batch_catches_linked_invoice_with_unsynced_payment(): void
+    {
+        $invoice = app(InvoiceService::class)->createInvoice([
+            'invoice_date' => '2026-12-27',
+            'client_name' => 'Pending Payment Guest',
+            'payment_amount' => 2100.00,
+            'payment_method_id' => $this->cashAccount->id,
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+        $invoice->update(['zoho_invoice_id' => 'Z_INV_PEND_1', 'zoho_payment_id' => null]);
+
+        $putCalled = false;
+        $payCalled = false;
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use (&$putCalled, &$payCalled) {
+            $path = (string) parse_url($request->url(), PHP_URL_PATH);
+            if ($request->method() === 'GET' && str_ends_with($path, '/invoices/Z_INV_PEND_1')) {
+                return Http::response(['code' => 0, 'invoice' => ['invoice_id' => 'Z_INV_PEND_1', 'line_items' => [['line_item_id' => 'Z_L1']]]]);
+            }
+            if ($request->method() === 'PUT' && str_ends_with($path, '/invoices/Z_INV_PEND_1')) {
+                $putCalled = true;
+
+                return Http::response(['code' => 0, 'invoice' => ['invoice_id' => 'Z_INV_PEND_1', 'total' => 2100.00]]);
+            }
+            if ($request->method() === 'POST' && str_ends_with($path, '/customerpayments')) {
+                $payCalled = true;
+
+                return Http::response(['code' => 0, 'payment' => ['payment_id' => 'Z_PAY_PEND_1']]);
+            }
+
+            return Http::response(['code' => 0]);
+        });
+
+        $result = app(ZohoBooksService::class)->syncPendingBatch(25, '2026-12-01', '2026-12-31');
+
+        $this->assertSame(1, $result['invoices_synced']);
+        $this->assertSame([], $result['errors']);
+        $this->assertTrue($putCalled);
+        $this->assertTrue($payCalled);
+        $this->assertSame('Z_PAY_PEND_1', $invoice->fresh()->zoho_payment_id);
+    }
+
+    public function test_reconcile_flags_cancelled_advance_still_in_zoho_and_cancel_defaults_delete(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Adv Lifecycle',
+            'email' => 'admin-adv-life@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        // Advance cancelled in AIMS while still retaining Zoho payment ID (e.g. delete_in_zoho=false)
+        $cancelledAdv = app(AdvanceService::class)->createAdvance([
+            'date' => '2026-12-26',
+            'booking_date' => '2026-12-28',
+            'customer_name' => 'Cancelled Zoho Guest',
+            'amount' => 1000.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+        $cancelledAdv->update(['zoho_payment_id' => 'Z_ORPHAN_CANCELLED']);
+        app(AdvanceService::class)->cancelAdvance($cancelledAdv, 'Replaced by cash', false);
+
+        Http::preventStrayRequests();
+        Http::fake(function ($request) {
+            $path = (string) parse_url($request->url(), PHP_URL_PATH);
+            if ($request->method() === 'GET' && str_ends_with($path, '/invoices')) {
+                return Http::response(['code' => 0, 'invoices' => [], 'page_context' => ['has_more_page' => false]]);
+            }
+            if ($request->method() === 'GET' && str_ends_with($path, '/customerpayments')) {
+                return Http::response([
+                    'code' => 0,
+                    'customerpayments' => [[
+                        'payment_id' => 'Z_ORPHAN_CANCELLED',
+                        'date' => '2026-12-26',
+                        'is_advance_payment' => true,
+                        'amount' => 1000.0,
+                        'unused_amount' => 1000.0,
+                        'payment_mode' => 'UPI',
+                        'reference_number' => 'RV-CANCELLED',
+                        'tax_id' => 'TAX_GST5',
+                    ]],
+                    'page_context' => ['has_more_page' => false],
+                ]);
+            }
+            if ($request->method() === 'DELETE' && str_ends_with($path, '/customerpayments/Z_DEL_DEFAULT')) {
+                return Http::response(['code' => 0, 'message' => 'deleted']);
+            }
+            if ($request->method() === 'PUT' && str_ends_with($path, '/customerpayments/Z_UPD_ADV')) {
+                return Http::response(['code' => 0, 'payment' => ['payment_id' => 'Z_UPD_ADV']]);
+            }
+
+            return Http::response(['code' => 0]);
+        });
+
+        $rec = app(ZohoBooksService::class)->reconcileMonth('2026-12-01', '2026-12-31');
+        $this->assertCount(1, $rec['orphan_zoho_advances']);
+        $this->assertSame('Z_ORPHAN_CANCELLED', $rec['orphan_zoho_advances'][0]['payment_id']);
+
+        // CancelAdvanceTool defaults delete_in_zoho to true
+        $advToCancel = app(AdvanceService::class)->createAdvance([
+            'date' => '2026-12-27',
+            'booking_date' => '2026-12-29',
+            'customer_name' => 'Default Delete Guest',
+            'amount' => 1000.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+        $advToCancel->update(['zoho_payment_id' => 'Z_DEL_DEFAULT']);
+
+        AimsServer::actingAs($admin)
+            ->tool(CancelAdvanceTool::class, [
+                'advance_id' => $advToCancel->id,
+                'reason' => 'Guest cancelled',
+            ])
+            ->assertOk();
+
+        $advToCancel->refresh();
+        $this->assertSame('cancelled', $advToCancel->status);
+        $this->assertNull($advToCancel->zoho_payment_id);
+
+        // AdvanceService::updateAdvance pushes edits to Zoho when unapplied and auto-sync is enabled
+        Setting::set('zoho_auto_sync', '1');
+        $advToEdit = app(AdvanceService::class)->createAdvance([
+            'date' => '2026-12-27',
+            'booking_date' => '2026-12-30',
+            'customer_name' => 'Edit Adv Guest',
+            'amount' => 1000.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+        $advToEdit->update(['zoho_payment_id' => 'Z_UPD_ADV']);
+
+        app(AdvanceService::class)->updateAdvance($advToEdit, [
+            'date' => '2026-12-27',
+            'booking_date' => '2026-12-30',
+            'customer_name' => 'Edit Adv Guest Updated',
+            'amount' => 1500.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ]);
+
+        Http::assertSent(fn ($req) => $req->method() === 'DELETE' && str_contains($req->url(), '/customerpayments/Z_DEL_DEFAULT'));
+        Http::assertSent(fn ($req) => $req->method() === 'PUT' && str_contains($req->url(), '/customerpayments/Z_UPD_ADV') && ($req->data()['amount'] ?? null) == 1500.0);
     }
 }

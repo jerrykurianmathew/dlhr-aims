@@ -140,9 +140,9 @@ class AdvanceService
     /**
      * Update an existing advance and recompute its GST breakdown and voucher number if absent.
      */
-    public function updateAdvance(Advance $advance, array $data): Advance
+    public function updateAdvance(Advance $advance, array $data, bool $autoSyncZoho = true): Advance
     {
-        return DB::transaction(function () use ($advance, $data): Advance {
+        $updated = DB::transaction(function () use ($advance, $data): Advance {
             $clientId = !empty($data['client_id']) ? (int) $data['client_id'] : null;
             $customerName = trim((string) ($data['customer_name'] ?? ''));
 
@@ -176,6 +176,18 @@ class AdvanceService
 
             return $advance->fresh(['rooms', 'paymentMethod', 'client', 'gstRate']);
         });
+
+        if ($autoSyncZoho) {
+            if (empty($updated->zoho_payment_id)) {
+                $this->zohoBooksService->tryAutoSyncAdvance($updated);
+            } elseif (!$updated->is_consumed && empty($updated->zoho_applied_at) && ($updated->status ?? 'active') !== 'cancelled') {
+                $this->zohoBooksService->tryAutoSyncAdvanceUpdate($updated);
+            }
+
+            $updated = $updated->fresh(['rooms', 'paymentMethod', 'client', 'gstRate']);
+        }
+
+        return $updated;
     }
 
     /**
@@ -185,6 +197,10 @@ class AdvanceService
     {
         if ($advance->is_consumed || ($advance->status ?? 'active') === 'consumed') {
             throw new InvalidArgumentException('Cannot cancel an advance that has already been applied to an invoice.');
+        }
+
+        if (!empty($advance->zoho_applied_at)) {
+            throw new InvalidArgumentException('Cannot cancel an advance that has already been applied in Zoho Books.');
         }
 
         if ($deleteInZoho && !empty($advance->zoho_payment_id)) {

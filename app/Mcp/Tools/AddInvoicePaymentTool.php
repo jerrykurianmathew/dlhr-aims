@@ -69,13 +69,14 @@ class AddInvoicePaymentTool extends AimsTool
                 isset($validated['payment_method_id']) ? (int) $validated['payment_method_id'] : null,
                 $validated['payment_method'] ?? null,
             );
+
+            $payment = $invoiceService->addPayment($invoice, $validated);
         } catch (InvalidArgumentException $e) {
             EventLog::record('mcp', 'error', 'mcp.add_invoice_payment', $e->getMessage(), 'invoice', $invoice->id, $invoice->invoice_number, null, $user->id);
 
             return Response::error($e->getMessage());
         }
 
-        $payment = $invoiceService->addPayment($invoice, $validated);
         $invoice->refresh();
 
         EventLog::record(

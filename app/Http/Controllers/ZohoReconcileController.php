@@ -36,7 +36,16 @@ class ZohoReconcileController extends Controller
                 ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
                 ->count(),
             'invoices_failed' => Invoice::whereDate('invoice_date', '>=', $syncStartDate)->whereNotNull('zoho_sync_error')->count(),
-            'invoices_pending' => Invoice::whereDate('invoice_date', '>=', $syncStartDate)->whereNull('zoho_invoice_id')->count(),
+            'invoices_pending' => Invoice::whereDate('invoice_date', '>=', $syncStartDate)
+                ->where(function ($q) {
+                    $q->whereNull('zoho_invoice_id')
+                        ->orWhereNotNull('zoho_sync_error')
+                        ->orWhereHas('advances', fn ($aq) => $aq->whereNull('zoho_applied_at')->where(fn ($sq) => $sq->whereNull('status')->orWhere('status', '!=', 'cancelled')))
+                        ->orWhere(fn ($pq) => $pq->where('payment_amount', '>', 0)->whereNull('zoho_payment_id'))
+                        ->orWhere(fn ($sq) => $sq->where('split_payment_amount', '>', 0)->whereNull('zoho_split_payment_id'))
+                        ->orWhereHas('payments', fn ($spq) => $spq->where('amount', '>', 0)->whereNull('zoho_payment_id'));
+                })
+                ->count(),
             'expenses_failed' => Expense::whereDate('date', '>=', $syncStartDate)->whereNotNull('zoho_sync_error')->count(),
             'expenses_pending' => Expense::whereDate('date', '>=', $syncStartDate)->whereNull('zoho_expense_id')->count(),
         ];

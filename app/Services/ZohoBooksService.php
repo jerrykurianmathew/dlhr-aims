@@ -755,48 +755,8 @@ class ZohoBooksService
                 return $advance->fresh(['client', 'gstRate', 'paymentMethod', 'rooms']);
             }
 
-            $advance->load(['client', 'gstRate', 'paymentMethod', 'rooms']);
             $label = $advance->receipt_number ?: "Advance #{$advance->id}";
-
-            if (!$advance->payment_method_id) {
-                throw new RuntimeException("{$label} ({$advance->customer_name}) has no Payment Method account selected. Edit the advance to select an account and retry Zoho sync.");
-            }
-
-            [$zohoAccountId, $paymentMode] = $this->resolvePaymentAccountAndMode((int) $advance->payment_method_id);
-            $customerId = $this->resolveCustomerIdForClient($advance->client_id ? (int) $advance->client_id : null);
-
-            $zohoTaxId = null;
-            if ($advance->gstRate && (float) $advance->gstRate->rate_percentage > 0) {
-                if (empty($advance->gstRate->zoho_tax_id)) {
-                    $this->attemptLazyMetadataMap();
-                    $advance->gstRate->refresh();
-                }
-                if (empty($advance->gstRate->zoho_tax_id)) {
-                    throw new RuntimeException("GST Rate '{$advance->gstRate->name}' ({$advance->gstRate->rate_percentage}%) is not mapped to a Zoho tax/tax group. Configure it in Settings -> Zoho Books.");
-                }
-                $zohoTaxId = (string) $advance->gstRate->zoho_tax_id;
-            }
-
-            $roomList = $advance->rooms->pluck('room_number')->filter()->implode(', ');
-            $description = "Booking Advance - {$advance->customer_name}"
-                . ($roomList !== '' ? " (Rooms: {$roomList})" : '')
-                . ($advance->booking_date ? " | Booking: {$advance->booking_date}" : '');
-
-            $payload = [
-                'customer_id' => $customerId,
-                'payment_mode' => $paymentMode,
-                'account_id' => $zohoAccountId,
-                'amount' => round((float) $advance->amount, 2),
-                'date' => $advance->date,
-                'reference_number' => Str::limit(trim((string) ($advance->receipt_number ?: "ADV-{$advance->id}")), 100, ''),
-                'description' => Str::limit($description, 500, ''),
-                'is_advance_payment' => true,
-                'place_of_supply' => $this->gstStateCode($advance->client?->gst_number),
-            ];
-
-            if ($zohoTaxId !== null) {
-                $payload['tax_id'] = $zohoTaxId;
-            }
+            [$payload, $zohoTaxId, $paymentMode] = $this->buildAdvancePayload($advance);
 
             $created = $this->request('POST', 'customerpayments', [], $payload);
             $paymentId = (string) ($created['payment']['payment_id'] ?? '');
@@ -870,6 +830,134 @@ class ZohoBooksService
     }
 
     /**
+     * Build the Zoho Books Customer Advance create/update payload.
+     *
+     * @return array{0: array<string, mixed>, 1: ?string, 2: string}
+     */
+    protected function buildAdvancePayload(Advance $advance): array
+    {
+        $advance->load(['client', 'gstRate', 'paymentMethod', 'rooms']);
+        $label = $advance->receipt_number ?: "Advance #{$advance->id}";
+
+        if (!$advance->payment_method_id) {
+            throw new RuntimeException("{$label} ({$advance->customer_name}) has no Payment Method account selected. Edit the advance to select an account and retry Zoho sync.");
+        }
+
+        [$zohoAccountId, $paymentMode] = $this->resolvePaymentAccountAndMode((int) $advance->payment_method_id);
+        $customerId = $this->resolveCustomerIdForClient($advance->client_id ? (int) $advance->client_id : null);
+
+        $zohoTaxId = null;
+        if ($advance->gstRate && (float) $advance->gstRate->rate_percentage > 0) {
+            if (empty($advance->gstRate->zoho_tax_id)) {
+                $this->attemptLazyMetadataMap();
+                $advance->gstRate->refresh();
+            }
+            if (empty($advance->gstRate->zoho_tax_id)) {
+                throw new RuntimeException("GST Rate '{$advance->gstRate->name}' ({$advance->gstRate->rate_percentage}%) is not mapped to a Zoho tax/tax group. Configure it in Settings -> Zoho Books.");
+            }
+            $zohoTaxId = (string) $advance->gstRate->zoho_tax_id;
+        }
+
+        $roomList = $advance->rooms->pluck('room_number')->filter()->implode(', ');
+        $description = "Booking Advance - {$advance->customer_name}"
+            . ($roomList !== '' ? " (Rooms: {$roomList})" : '')
+            . ($advance->booking_date ? " | Booking: {$advance->booking_date}" : '');
+
+        $payload = [
+            'customer_id' => $customerId,
+            'payment_mode' => $paymentMode,
+            'account_id' => $zohoAccountId,
+            'amount' => round((float) $advance->amount, 2),
+            'date' => $advance->date,
+            'reference_number' => Str::limit(trim((string) ($advance->receipt_number ?: "ADV-{$advance->id}")), 100, ''),
+            'description' => Str::limit($description, 500, ''),
+            'is_advance_payment' => true,
+            'place_of_supply' => $this->gstStateCode($advance->client?->gst_number),
+        ];
+
+        if ($zohoTaxId !== null) {
+            $payload['tax_id'] = $zohoTaxId;
+        }
+
+        return [$payload, $zohoTaxId, $paymentMode];
+    }
+
+    /**
+     * Push edits from an unapplied synced AIMS advance to Zoho Books via PUT /customerpayments/{id}.
+     */
+    public function updateZohoAdvance(Advance $advance): Advance
+    {
+        $advance->refresh();
+        if (empty($advance->zoho_payment_id) || $advance->is_consumed || !empty($advance->zoho_applied_at)) {
+            return $advance->fresh(['client', 'gstRate', 'paymentMethod', 'rooms']);
+        }
+
+        $zohoPaymentId = (string) $advance->zoho_payment_id;
+        $label = $advance->receipt_number ?: "Advance #{$advance->id}";
+
+        try {
+            [$payload, $zohoTaxId, $paymentMode] = $this->buildAdvancePayload($advance);
+            $this->request('PUT', "customerpayments/{$zohoPaymentId}", [], $payload);
+
+            $advance->update([
+                'zoho_synced_at' => now(),
+                'zoho_sync_error' => null,
+            ]);
+
+            EventLog::record(
+                'zoho',
+                'success',
+                'zoho.advance.updated',
+                "Updated {$label} ({$advance->customer_name}) in Zoho Books (ID: {$zohoPaymentId}).",
+                'advance',
+                $advance->id,
+                "{$label} ({$advance->customer_name})",
+                [
+                    'zoho_payment_id' => $zohoPaymentId,
+                    'amount' => round((float) $advance->amount, 2),
+                    'payment_mode' => $paymentMode,
+                    'tax_id' => $zohoTaxId,
+                ]
+            );
+
+            return $advance->fresh(['client', 'gstRate', 'paymentMethod', 'rooms']);
+        } catch (Throwable $e) {
+            $advance->update([
+                'zoho_sync_error' => Str::limit($e->getMessage(), 1000),
+            ]);
+
+            EventLog::record(
+                'zoho',
+                'error',
+                'zoho.advance.update_failed',
+                "Zoho Books advance update failed for {$label}: {$e->getMessage()}",
+                'advance',
+                $advance->id,
+                "{$label} ({$advance->customer_name})",
+                ['zoho_payment_id' => $zohoPaymentId]
+            );
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Non-blocking auto-sync wrapper used when editing an unapplied synced advance.
+     */
+    public function tryAutoSyncAdvanceUpdate(Advance $advance): void
+    {
+        if (!$this->isAutoSyncEnabled() || empty($advance->zoho_payment_id) || $advance->is_consumed || !empty($advance->zoho_applied_at)) {
+            return;
+        }
+
+        try {
+            $this->updateZohoAdvance($advance);
+        } catch (Throwable $e) {
+            Log::warning('Zoho Books auto-update failed for advance #' . $advance->id . ': ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Non-blocking auto-sync wrapper used during invoice creation.
      */
     public function tryAutoSyncInvoice(Invoice $invoice): void
@@ -903,6 +991,7 @@ class ZohoBooksService
 
     /**
      * Non-blocking auto-sync wrapper used when editing an already-synced invoice.
+     * Pushes line/total edits AND applies any newly linked advances or unsynced payments.
      */
     public function tryAutoSyncInvoiceUpdate(Invoice $invoice): void
     {
@@ -911,7 +1000,7 @@ class ZohoBooksService
         }
 
         try {
-            $this->updateZohoInvoice($invoice);
+            $this->syncInvoice($invoice, true);
         } catch (Throwable $e) {
             Log::warning('Zoho Books auto-update failed for invoice ' . $invoice->invoice_number . ': ' . $e->getMessage());
         }
@@ -1093,6 +1182,23 @@ class ZohoBooksService
                 ));
             }
 
+            $totalCollected = round(
+                $invoiceAdvancePaid
+                + (float) ($invoice->payment_amount ?? 0)
+                + (float) ($invoice->split_payment_amount ?? 0)
+                + (float) $invoice->payments->sum('amount'),
+                2
+            );
+            $invoiceTotal = round((float) $invoice->total_amount, 2);
+            if ($totalCollected > round($invoiceTotal + 0.01, 2)) {
+                throw new RuntimeException(sprintf(
+                    'Invoice %s has total advances + payments of ₹%s, which exceeds invoice total of ₹%s. Adjust the invoice total or payments before syncing to Zoho Books.',
+                    $invoice->invoice_number,
+                    number_format($totalCollected, 2),
+                    number_format($invoiceTotal, 2)
+                ));
+            }
+
             foreach ($invoice->advances as $preAdv) {
                 if ((float) $preAdv->amount <= 0 || !empty($preAdv->zoho_applied_at) || ($preAdv->status ?? 'active') === 'cancelled') {
                     continue;
@@ -1148,8 +1254,38 @@ class ZohoBooksService
                     continue;
                 }
 
-                if (empty($advance->zoho_payment_id)) {
+                $wasAlreadySyncedInZoho = !empty($advance->zoho_payment_id);
+                if (!$wasAlreadySyncedInZoho) {
                     $advance = $this->syncAdvance($advance);
+                } else {
+                    $detail = $this->request('GET', "customerpayments/{$advance->zoho_payment_id}");
+                    $paymentData = is_array($detail['payment'] ?? null) ? $detail['payment'] : [];
+                    $appliedToInvoices = is_array($paymentData['invoices'] ?? null) ? $paymentData['invoices'] : [];
+                    $alreadyAppliedHere = false;
+                    foreach ($appliedToInvoices as $appliedInvoice) {
+                        if ((string) ($appliedInvoice['invoice_id'] ?? '') === $zohoInvoiceId) {
+                            $alreadyAppliedHere = true;
+                            break;
+                        }
+                    }
+
+                    if ($alreadyAppliedHere) {
+                        $advance->update([
+                            'zoho_applied_at' => now(),
+                            'zoho_sync_error' => null,
+                        ]);
+                        $didSyncWork = true;
+                        continue;
+                    }
+
+                    if (isset($paymentData['unused_amount']) && (float) $paymentData['unused_amount'] + 0.01 < round((float) $advance->amount, 2)) {
+                        throw new RuntimeException(sprintf(
+                            '%s only has ₹%s unused credit in Zoho Books (needs ₹%s). It may already be applied to another invoice.',
+                            $advance->receipt_number ?: "Advance #{$advance->id}",
+                            number_format((float) $paymentData['unused_amount'], 2),
+                            number_format((float) $advance->amount, 2)
+                        ));
+                    }
                 }
 
                 $this->request('POST', "invoices/{$zohoInvoiceId}/credits", [], [
@@ -1713,7 +1849,11 @@ class ZohoBooksService
             }
         }
 
-        $linkedAdvanceIds = Advance::whereNotNull('zoho_payment_id')->pluck('zoho_payment_id')->map(fn ($v) => (string) $v)->all();
+        $linkedAdvanceIds = Advance::whereNotNull('zoho_payment_id')
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
+            ->pluck('zoho_payment_id')
+            ->map(fn ($v) => (string) $v)
+            ->all();
         $linkedAdvanceSet = array_flip($linkedAdvanceIds);
 
         $orphanZohoAdvances = [];
@@ -1856,7 +1996,10 @@ class ZohoBooksService
                 ->where(function ($q) {
                     $q->whereNull('zoho_invoice_id')
                         ->orWhereNotNull('zoho_sync_error')
-                        ->orWhereHas('advances', fn ($aq) => $aq->whereNull('zoho_applied_at')->where(fn ($sq) => $sq->whereNull('status')->orWhere('status', '!=', 'cancelled')));
+                        ->orWhereHas('advances', fn ($aq) => $aq->whereNull('zoho_applied_at')->where(fn ($sq) => $sq->whereNull('status')->orWhere('status', '!=', 'cancelled')))
+                        ->orWhere(fn ($pq) => $pq->where('payment_amount', '>', 0)->whereNull('zoho_payment_id'))
+                        ->orWhere(fn ($sq) => $sq->where('split_payment_amount', '>', 0)->whereNull('zoho_split_payment_id'))
+                        ->orWhereHas('payments', fn ($spq) => $spq->where('amount', '>', 0)->whereNull('zoho_payment_id'));
                 })
                 ->orderBy('invoice_date')
                 ->limit($remaining)
@@ -1864,7 +2007,7 @@ class ZohoBooksService
 
             foreach ($pendingInvoices as $invoice) {
                 try {
-                    $this->syncInvoice($invoice);
+                    $this->syncInvoice($invoice, !empty($invoice->zoho_invoice_id));
                     $invoicesSynced++;
                 } catch (Throwable $e) {
                     $errors[] = "Invoice {$invoice->invoice_number}: " . $e->getMessage();

@@ -183,7 +183,11 @@ class InvoiceController extends Controller
             'applied_advance_ids.*' => 'exists:advances,id',
         ]);
 
-        $this->invoiceService->createInvoice($validated);
+        try {
+            $this->invoiceService->createInvoice($validated);
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['payment_amount' => $e->getMessage()]);
+        }
 
         return redirect()->route('invoices.index')->with('success', 'Invoice created successfully.');
     }

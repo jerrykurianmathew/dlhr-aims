@@ -20,7 +20,7 @@ class CancelAdvanceTool extends AimsTool
 
     protected string $title = 'Cancel Advance';
 
-    protected string $description = 'Cancel an unconsumed booking advance (for no-shows or refunds). Optionally deletes the linked Zoho Books customer payment when delete_in_zoho is true.';
+    protected string $description = 'Cancel an unconsumed booking advance (for no-shows or refunds). Deletes the linked Zoho Books customer payment by default unless delete_in_zoho is false.';
 
     public function schema(JsonSchema $schema): array
     {
@@ -28,7 +28,7 @@ class CancelAdvanceTool extends AimsTool
             'advance_id' => $schema->integer()->min(1)->description('Advance ID to cancel (provide either advance_id or receipt_number).'),
             'receipt_number' => $schema->string()->max(100)->description('Receipt voucher number such as "RV-2612-0088" (provide either receipt_number or advance_id).'),
             'reason' => $schema->string()->max(500)->description('Optional cancellation / refund reason recorded in notes and event log.'),
-            'delete_in_zoho' => $schema->boolean()->description('If true, also deletes the linked advance customer payment in Zoho Books (default: false).'),
+            'delete_in_zoho' => $schema->boolean()->description('If true, also deletes the linked advance customer payment in Zoho Books (default: true).'),
         ];
     }
 
@@ -55,7 +55,9 @@ class CancelAdvanceTool extends AimsTool
         }
 
         $hadZohoId = $advance->zoho_payment_id;
-        $deleteInZoho = (bool) ($validated['delete_in_zoho'] ?? false);
+        $deleteInZoho = array_key_exists('delete_in_zoho', $validated) && $validated['delete_in_zoho'] !== null
+            ? (bool) $validated['delete_in_zoho']
+            : true;
 
         try {
             $cancelled = $advanceService->cancelAdvance(
@@ -76,7 +78,9 @@ class CancelAdvanceTool extends AimsTool
                 'customer_name' => $cancelled->customer_name,
                 'amount' => round((float) $cancelled->amount, 2),
                 'status' => $cancelled->status,
-                'cancelled_at' => $cancelled->cancelled_at?->toIso8601String(),
+                'cancelled_at' => $cancelled->cancelled_at instanceof \DateTimeInterface
+                    ? $cancelled->cancelled_at->format(DATE_ATOM)
+                    : $cancelled->cancelled_at,
                 'zoho_payment_id' => $cancelled->zoho_payment_id,
                 'notes' => $cancelled->notes,
             ],

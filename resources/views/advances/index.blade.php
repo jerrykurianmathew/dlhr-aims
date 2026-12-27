@@ -184,7 +184,7 @@
                         <input type="text" name="reason" placeholder="e.g. Guest cancelled, refunded via UPI" style="padding:8px 10px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main); font-size:13px">
                     </div>
                     <label x-show="cancelHasZoho" style="display:flex; align-items:flex-start; gap:8px; font-size:12px; color:oklch(0.45 0.14 20); cursor:pointer">
-                        <input type="checkbox" name="delete_in_zoho" value="1" style="margin-top:2px">
+                        <input type="checkbox" name="delete_in_zoho" value="1" checked style="margin-top:2px">
                         <span>Also delete the synced Customer Advance in Zoho Books (only if GST for that month has not been filed).</span>
                     </label>
                     <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px">

@@ -52,7 +52,7 @@
             </div>
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:16px 18px; border-radius:2px">
                 <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:600">Invoices</div>
-                <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; margin-top:4px">{{ $pendingCounts['invoices_pending'] }} unlinked</div>
+                <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; margin-top:4px">{{ $pendingCounts['invoices_pending'] }} pending</div>
                 <div style="font-size:12px; color:{{ $pendingCounts['invoices_failed'] > 0 ? 'oklch(0.5 0.16 20)' : 'var(--text-muted)' }}; margin-top:2px">{{ $pendingCounts['invoices_failed'] }} failed</div>
             </div>
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:16px 18px; border-radius:2px">

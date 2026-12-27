@@ -38,6 +38,37 @@ class InvoiceService
     }
 
     /**
+     * Assert that total advances + payments do not exceed the invoice total (with ₹0.01 rounding tolerance).
+     *
+     * @throws InvalidArgumentException
+     */
+    private function assertNotOverpaid(
+        float $totalAmount,
+        float $advancePaid,
+        float $paymentAmount,
+        float $splitPaymentAmount,
+        float $subsequentPayments = 0.0,
+        ?string $invoiceNumber = null,
+    ): void {
+        $totalPayments = round($paymentAmount + $splitPaymentAmount + $subsequentPayments, 2);
+        $totalCollected = round($advancePaid + $totalPayments, 2);
+
+        if ($totalCollected > round($totalAmount + 0.01, 2)) {
+            $excess = round($totalCollected - $totalAmount, 2);
+
+            throw new InvalidArgumentException(sprintf(
+                'Total advances (₹%s) + payments (₹%s) = ₹%s exceeds%s total of ₹%s by ₹%s. Adjust the room rent/charges or reduce the payment amount to prevent overpayment.',
+                number_format($advancePaid, 2),
+                number_format($totalPayments, 2),
+                number_format($totalCollected, 2),
+                $invoiceNumber ? " invoice {$invoiceNumber}" : ' invoice',
+                number_format($totalAmount, 2),
+                number_format($excess, 2),
+            ));
+        }
+    }
+
+    /**
      * Create an invoice with line items, GST, optional advances, and optional initial/split payments.
      */
     public function createInvoice(array $data, bool $autoSyncZoho = true): Invoice
@@ -143,12 +174,16 @@ class InvoiceService
                 ]);
             }
 
+            $totalTaxable = round($totalTaxable, 2);
+            $totalGst = round($totalGst, 2);
+            $totalIgst = round($totalIgst, 2);
             $adjustment = (float) ($data['adjustment'] ?? 0);
-            $totalAmount = $totalTaxable + $totalGst + $adjustment;
+            $totalAmount = round($totalTaxable + $totalGst + $adjustment, 2);
 
             $paymentAmount = (float) ($data['payment_amount'] ?? 0);
             $splitPaymentAmount = (float) ($data['split_payment_amount'] ?? 0);
-            $balanceDue = max(0.0, $totalAmount - $advancePaid - $paymentAmount - $splitPaymentAmount);
+            $this->assertNotOverpaid($totalAmount, $advancePaid, $paymentAmount, $splitPaymentAmount, 0.0, $invoice->invoice_number);
+            $balanceDue = round(max(0.0, $totalAmount - $advancePaid - $paymentAmount - $splitPaymentAmount), 2);
 
             $invoice->update([
                 'taxable_amount' => $totalTaxable,
@@ -305,9 +340,15 @@ class InvoiceService
                         ]);
                 }
 
-                $advancePaid = (array_key_exists('advance_paid', $data) && $data['advance_paid'] !== null && $data['advance_paid'] !== '')
-                    ? (float) $data['advance_paid']
-                    : (float) $validAdvances->sum('amount');
+                if ($newAdvanceIds !== []) {
+                    $advancePaid = round((float) $validAdvances->sum('amount'), 2);
+                } elseif ($invoice->advances->isNotEmpty()) {
+                    $advancePaid = 0.0;
+                } else {
+                    $advancePaid = (array_key_exists('advance_paid', $data) && $data['advance_paid'] !== null && $data['advance_paid'] !== '')
+                        ? round((float) $data['advance_paid'], 2)
+                        : 0.0;
+                }
             } else {
                 $advancePaid = (array_key_exists('advance_paid', $data) && $data['advance_paid'] !== null && $data['advance_paid'] !== '')
                     ? (float) $data['advance_paid']
@@ -456,7 +497,8 @@ class InvoiceService
             }
 
             $totalAmount = round($totalTaxable + $totalGst + $adjustment, 2);
-            $totalSubsequentPayments = (float) $invoice->payments()->sum('amount');
+            $totalSubsequentPayments = round((float) $invoice->payments()->sum('amount'), 2);
+            $this->assertNotOverpaid($totalAmount, $advancePaid, $paymentAmount, (float) ($splitPaymentAmount ?? 0), $totalSubsequentPayments, $invoice->invoice_number);
             $balanceDue = round(max(0.0, $totalAmount - $advancePaid - $paymentAmount - (float) ($splitPaymentAmount ?? 0) - $totalSubsequentPayments), 2);
 
             $invoice->update([
@@ -532,15 +574,37 @@ class InvoiceService
     public function addPayment(Invoice $invoice, array $data): InvoicePayment
     {
         $payment = DB::transaction(function () use ($invoice, $data): InvoicePayment {
+            $invoice->refresh();
+
+            $existingCollected = round(
+                (float) ($invoice->advance_paid ?? 0)
+                + (float) ($invoice->payment_amount ?? 0)
+                + (float) ($invoice->split_payment_amount ?? 0)
+                + (float) $invoice->payments()->sum('amount'),
+                2
+            );
+            $remaining = round(max(0.0, (float) $invoice->total_amount - $existingCollected), 2);
+            $newAmount = round((float) $data['amount'], 2);
+
+            if ($newAmount > round($remaining + 0.01, 2)) {
+                throw new InvalidArgumentException(sprintf(
+                    'Payment of ₹%s exceeds remaining balance due of ₹%s on invoice %s. Adjust the invoice total first or record up to ₹%s.',
+                    number_format($newAmount, 2),
+                    number_format($remaining, 2),
+                    $invoice->invoice_number,
+                    number_format($remaining, 2),
+                ));
+            }
+
             $payment = $invoice->payments()->create([
-                'amount' => (float) $data['amount'],
+                'amount' => $newAmount,
                 'payment_date' => $data['payment_date'],
                 'payment_method_id' => $data['payment_method_id'] ?? null,
                 'notes' => $data['notes'] ?? null,
             ]);
 
             $invoice->update([
-                'balance_due' => max(0.0, (float) $invoice->balance_due - (float) $payment->amount),
+                'balance_due' => round(max(0.0, $remaining - $newAmount), 2),
             ]);
 
             return $payment;
