@@ -1217,6 +1217,8 @@ class ZohoBooksService
             }
 
             // Step A: Create invoice in Zoho ONLY if zoho_invoice_id is not already recorded
+            $createdFreshInZoho = false;
+            $zohoInvoiceSnapshot = null;
             if (empty($invoice->zoho_invoice_id)) {
                 $payload = $this->buildInvoicePayload($invoice, $customerId, [], false);
 
@@ -1239,9 +1241,10 @@ class ZohoBooksService
 
                 // Mark invoice as Sent so Zoho opens it for payments / receivables.
                 $this->request('POST', "invoices/{$zohoInvoiceId}/status/sent");
+                $createdFreshInZoho = true;
                 $didSyncWork = true;
             } elseif ($updateExisting) {
-                $this->updateZohoInvoice($invoice);
+                $zohoInvoiceSnapshot = $this->pushZohoInvoiceUpdate($invoice);
                 $didSyncWork = true;
             }
 
@@ -1303,10 +1306,61 @@ class ZohoBooksService
                 $advancesApplied++;
             }
 
+            $hasUnsyncedInitial = (float) ($invoice->payment_amount ?? 0) > 0 && empty($invoice->zoho_payment_id);
+            $hasUnsyncedSplit = (float) ($invoice->split_payment_amount ?? 0) > 0 && empty($invoice->zoho_split_payment_id);
+            $hasUnsyncedSubsequent = $invoice->payments->contains(fn (InvoicePayment $p): bool => (float) $p->amount > 0 && empty($p->zoho_payment_id));
+            $hasUnsyncedPayments = $hasUnsyncedInitial || $hasUnsyncedSplit || $hasUnsyncedSubsequent;
+
+            if ($hasUnsyncedPayments && !$createdFreshInZoho) {
+                if ($zohoInvoiceSnapshot === null) {
+                    $existingResp = $this->request('GET', "invoices/{$zohoInvoiceId}");
+                    $zohoInvoiceSnapshot = is_array($existingResp['invoice'] ?? null) ? $existingResp['invoice'] : [];
+                }
+
+                $zohoStatus = strtolower((string) ($zohoInvoiceSnapshot['status'] ?? ''));
+                $zohoBalance = isset($zohoInvoiceSnapshot['balance']) ? round((float) $zohoInvoiceSnapshot['balance'], 2) : null;
+
+                if ($zohoStatus === 'paid' || ($zohoBalance !== null && $zohoBalance <= 0.01)) {
+                    $reconcileUpdates = [];
+                    if ($hasUnsyncedInitial) {
+                        $reconcileUpdates['zoho_payment_id'] = 'ZOHO_PAID';
+                    }
+                    if ($hasUnsyncedSplit) {
+                        $reconcileUpdates['zoho_split_payment_id'] = 'ZOHO_PAID';
+                    }
+                    if ($reconcileUpdates !== []) {
+                        $invoice->update($reconcileUpdates);
+                    }
+                    if ($hasUnsyncedSubsequent) {
+                        foreach ($invoice->payments as $subPayment) {
+                            if ((float) $subPayment->amount > 0 && empty($subPayment->zoho_payment_id)) {
+                                $subPayment->update(['zoho_payment_id' => 'ZOHO_PAID']);
+                            }
+                        }
+                    }
+
+                    EventLog::record(
+                        'zoho',
+                        'info',
+                        'zoho.invoice.payments_reconciled',
+                        "Invoice {$invoice->invoice_number} is already paid in Zoho Books (ID: {$zohoInvoiceId}); marked local payment records as reconciled to prevent duplicate payments.",
+                        'invoice',
+                        $invoice->id,
+                        $invoice->invoice_number,
+                        ['zoho_invoice_id' => $zohoInvoiceId, 'zoho_status' => $zohoStatus, 'zoho_balance' => $zohoBalance]
+                    );
+                    $didSyncWork = true;
+                }
+            }
+
+            $paymentCustomerId = !empty($zohoInvoiceSnapshot['customer_id'])
+                ? (string) $zohoInvoiceSnapshot['customer_id']
+                : $customerId;
+
             // Step B: Sync initial payment once
             if ((float) ($invoice->payment_amount ?? 0) > 0 && empty($invoice->zoho_payment_id)) {
                 $paymentId = $this->createZohoPayment(
-                    $customerId,
+                    $paymentCustomerId,
                     $zohoInvoiceId,
                     (float) $invoice->payment_amount,
                     $initialPaymentDate,
@@ -1321,7 +1375,7 @@ class ZohoBooksService
             // Step C: Sync split payment once
             if ((float) ($invoice->split_payment_amount ?? 0) > 0 && empty($invoice->zoho_split_payment_id)) {
                 $splitPaymentId = $this->createZohoPayment(
-                    $customerId,
+                    $paymentCustomerId,
                     $zohoInvoiceId,
                     (float) $invoice->split_payment_amount,
                     $initialPaymentDate,
@@ -1337,7 +1391,7 @@ class ZohoBooksService
             foreach ($invoice->payments as $subPayment) {
                 if ((float) $subPayment->amount > 0 && empty($subPayment->zoho_payment_id)) {
                     $subZohoPaymentId = $this->createZohoPayment(
-                        $customerId,
+                        $paymentCustomerId,
                         $zohoInvoiceId,
                         (float) $subPayment->amount,
                         $subPayment->payment_date,
@@ -1412,6 +1466,19 @@ class ZohoBooksService
             return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
         }
 
+        $this->pushZohoInvoiceUpdate($invoice);
+
+        return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
+    }
+
+    /**
+     * Fetch the current Zoho invoice snapshot and push edits safely (preserving customer_id when payments/credits exist,
+     * and skipping PUT when the invoice is already paid and its total matches AIMS).
+     *
+     * @return array<string, mixed>
+     */
+    protected function pushZohoInvoiceUpdate(Invoice $invoice): array
+    {
         $invoice->load(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances.gstRate', 'advances.client', 'advances.paymentMethod', 'advances.rooms']);
 
         try {
@@ -1419,15 +1486,42 @@ class ZohoBooksService
             $customerId = $this->resolveCustomerId($invoice);
 
             $existingResp = $this->request('GET', "invoices/{$zohoInvoiceId}");
-            $existingLines = array_values(is_array($existingResp['invoice']['line_items'] ?? null) ? $existingResp['invoice']['line_items'] : []);
+            $existingInvoice = is_array($existingResp['invoice'] ?? null) ? $existingResp['invoice'] : [];
+            $existingLines = array_values(is_array($existingInvoice['line_items'] ?? null) ? $existingInvoice['line_items'] : []);
+            $existingStatus = strtolower((string) ($existingInvoice['status'] ?? ''));
+            $existingBalance = isset($existingInvoice['balance']) ? round((float) $existingInvoice['balance'], 2) : null;
+            $existingTotal = isset($existingInvoice['total']) ? round((float) $existingInvoice['total'], 2) : null;
+            $hasExistingPaymentsOrCredits = (float) ($existingInvoice['payment_made'] ?? 0) > 0.009
+                || (float) ($existingInvoice['credits_applied'] ?? 0) > 0.009
+                || in_array($existingStatus, ['paid', 'partially_paid'], true);
+
+            if ($hasExistingPaymentsOrCredits && !empty($existingInvoice['customer_id'])) {
+                $customerId = (string) $existingInvoice['customer_id'];
+            }
+
+            if (
+                $existingStatus === 'paid'
+                && $existingBalance !== null
+                && $existingBalance <= 0.01
+                && $existingTotal !== null
+                && abs($existingTotal - round((float) $invoice->total_amount, 2)) <= 0.05
+            ) {
+                $invoice->update([
+                    'zoho_synced_at' => now(),
+                    'zoho_sync_error' => null,
+                ]);
+
+                return $existingInvoice;
+            }
 
             $payload = $this->buildInvoicePayload($invoice, $customerId, $existingLines, true);
             $updatedResp = $this->request('PUT', "invoices/{$zohoInvoiceId}", [], $payload);
+            $updatedInvoice = is_array($updatedResp['invoice'] ?? null) ? $updatedResp['invoice'] : $existingInvoice;
 
             $this->reconcileDraftRoundingDifference(
                 $invoice,
                 $zohoInvoiceId,
-                is_array($updatedResp['invoice'] ?? null) ? $updatedResp['invoice'] : [],
+                $updatedInvoice,
                 $payload
             );
 
@@ -1451,7 +1545,7 @@ class ZohoBooksService
                 ]
             );
 
-            return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
+            return $updatedInvoice;
         } catch (Throwable $e) {
             $invoice->update([
                 'zoho_sync_error' => mb_substr($e->getMessage(), 0, 1000),
@@ -1504,6 +1598,8 @@ class ZohoBooksService
                 $line['discount'] = $item->discount_type === 'percentage'
                     ? ((float) $item->discount_value . '%')
                     : round((float) $item->discount_value, 2);
+            } elseif ($forUpdate) {
+                $line['discount'] = 0;
             }
 
             if ($item->gstRate && (float) $item->gstRate->rate_percentage > 0) {

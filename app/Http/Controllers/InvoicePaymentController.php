@@ -48,7 +48,7 @@ class InvoicePaymentController extends Controller
         $hadZoho = !empty($payment->zoho_payment_id);
         $zohoId = (string) ($payment->zoho_payment_id ?? '');
 
-        if ($deleteInZoho && $hadZoho) {
+        if ($deleteInZoho && $hadZoho && ctype_digit($zohoId)) {
             try {
                 $this->zohoBooksService->deleteCustomerPayment($zohoId);
             } catch (Throwable $e) {

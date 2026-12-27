@@ -1200,4 +1200,122 @@ class GstAndZohoFlowTest extends TestCase
         Http::assertSent(fn ($req) => $req->method() === 'DELETE' && str_contains($req->url(), '/customerpayments/Z_DEL_DEFAULT'));
         Http::assertSent(fn ($req) => $req->method() === 'PUT' && str_contains($req->url(), '/customerpayments/Z_UPD_ADV') && ($req->data()['amount'] ?? null) == 1500.0);
     }
+
+    public function test_zoho_update_clears_removed_discounts_and_reconciles_already_paid_historical_invoices(): void
+    {
+        $invoiceService = app(InvoiceService::class);
+
+        // 1. Partially paid invoice whose discount was removed in AIMS: PUT must send discount=0 and preserve Zoho customer_id
+        $invDiscount = $invoiceService->createInvoice([
+            'invoice_date' => '2026-12-27',
+            'client_name' => 'Discount Removed Guest',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+        $invDiscount->update(['zoho_invoice_id' => 'Z_INV_DISC_1']);
+
+        // 2. Historical already-paid Zoho invoice missing local zoho_payment_id: must reconcile without PUT or duplicate POST
+        $invPaid = $invoiceService->createInvoice([
+            'invoice_date' => '2026-12-05',
+            'client_name' => 'Historical Paid Guest',
+            'payment_amount' => 2100.00,
+            'payment_method_id' => $this->cashAccount->id,
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+        $invPaid->update([
+            'zoho_invoice_id' => 'Z_INV_HIST_PAID',
+            'zoho_payment_id' => null,
+            'zoho_sync_error' => 'The customer for this invoice cannot be changed because payments have been recorded for this invoice.',
+        ]);
+
+        $putPayload = null;
+        $histPutCalled = false;
+        $histPaymentPostCalled = false;
+
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use (&$putPayload, &$histPutCalled, &$histPaymentPostCalled) {
+            $path = (string) parse_url($request->url(), PHP_URL_PATH);
+
+            if ($request->method() === 'GET' && str_ends_with($path, '/invoices/Z_INV_DISC_1')) {
+                return Http::response([
+                    'code' => 0,
+                    'invoice' => [
+                        'invoice_id' => 'Z_INV_DISC_1',
+                        'customer_id' => 'ZOHO_EXISTING_CUST',
+                        'status' => 'partially_paid',
+                        'payment_made' => 1000.0,
+                        'balance' => 600.0,
+                        'total' => 1600.0,
+                        'line_items' => [['line_item_id' => 'Z_LINE_DISC_1']],
+                    ],
+                ]);
+            }
+            if ($request->method() === 'PUT' && str_ends_with($path, '/invoices/Z_INV_DISC_1')) {
+                $putPayload = $request->data();
+
+                return Http::response([
+                    'code' => 0,
+                    'invoice' => [
+                        'invoice_id' => 'Z_INV_DISC_1',
+                        'customer_id' => 'ZOHO_EXISTING_CUST',
+                        'status' => 'partially_paid',
+                        'total' => 2100.0,
+                        'balance' => 1100.0,
+                    ],
+                ]);
+            }
+            if ($request->method() === 'GET' && str_ends_with($path, '/invoices/Z_INV_HIST_PAID')) {
+                return Http::response([
+                    'code' => 0,
+                    'invoice' => [
+                        'invoice_id' => 'Z_INV_HIST_PAID',
+                        'customer_id' => 'ZOHO_OLD_GUEST_CUST',
+                        'status' => 'paid',
+                        'payment_made' => 2100.0,
+                        'balance' => 0.0,
+                        'total' => 2100.0,
+                        'line_items' => [['line_item_id' => 'Z_LINE_HIST_1']],
+                    ],
+                ]);
+            }
+            if ($request->method() === 'PUT' && str_ends_with($path, '/invoices/Z_INV_HIST_PAID')) {
+                $histPutCalled = true;
+
+                return Http::response(['code' => 0, 'invoice' => ['invoice_id' => 'Z_INV_HIST_PAID']]);
+            }
+            if ($request->method() === 'POST' && str_ends_with($path, '/customerpayments')) {
+                $histPaymentPostCalled = true;
+
+                return Http::response(['code' => 0, 'payment' => ['payment_id' => 'SHOULD_NOT_HAPPEN']]);
+            }
+
+            return Http::response(['code' => 0]);
+        });
+
+        app(ZohoBooksService::class)->updateZohoInvoice($invDiscount);
+
+        $this->assertNotNull($putPayload);
+        $this->assertSame('ZOHO_EXISTING_CUST', $putPayload['customer_id']);
+        $this->assertSame(0, $putPayload['line_items'][0]['discount']);
+
+        $result = app(ZohoBooksService::class)->syncPendingBatch(25, '2026-12-01', '2026-12-31');
+
+        $this->assertSame(1, $result['invoices_synced']);
+        $this->assertSame([], $result['errors']);
+        $this->assertFalse($histPutCalled);
+        $this->assertFalse($histPaymentPostCalled);
+
+        $invPaid->refresh();
+        $this->assertSame('ZOHO_PAID', $invPaid->zoho_payment_id);
+        $this->assertNull($invPaid->zoho_sync_error);
+    }
 }
