@@ -20,6 +20,8 @@ use App\Mcp\Tools\ListInvoicesTool;
 use App\Mcp\Tools\ListUnconsumedAdvancesTool;
 use App\Mcp\Tools\ReconcileZohoTool;
 use App\Mcp\Tools\SearchClientsTool;
+use App\Mcp\Tools\UpdateAdvancesTool;
+use App\Mcp\Tools\UpdateAdvanceTool;
 use App\Mcp\Tools\UpdateInvoicesTool;
 use App\Mcp\Tools\UpdateInvoiceTool;
 use Laravel\Mcp\Server;
@@ -37,6 +39,7 @@ use Laravel\Mcp\Server\Attributes\Version;
     - When recording 2 or more expenses in one request, ALWAYS use a single `create_expenses` call instead of making multiple `create_expense` calls.
     - When recording 2 or more advances in one request, ALWAYS use a single `create_advances` call instead of making multiple `create_advance` calls.
     - When creating 2 or more invoices in one request, ALWAYS use a single `create_invoices` call instead of making multiple `create_invoice` calls.
+    - `update_advance` and `update_advances` support partial updates (e.g. changing only `booking_date`, `check_out_date`, `notes`, `room_numbers`, or `amount` without touching omitted fields or rooms). Unapplied synced advances automatically push edits to Zoho Books when Zoho auto-sync is enabled. When updating 2 or more advances in one request, ALWAYS use a single `update_advances` call instead of making multiple `update_advance` calls.
     - `update_invoice` and `update_invoices` support partial updates (e.g. changing only `adjustment` or `customer_notes` without touching omitted line items, payments, or applied advances). Edits to already-synced invoices automatically push to Zoho Books when Zoho auto-sync is enabled. When updating 2 or more invoices in one request, ALWAYS use a single `update_invoices` call instead of making multiple `update_invoice` calls.
     - Only call `get_reference_data` (which returns rooms, GST rates, accounts, expense categories, unconsumed advances, and clients in a single call) when you need to discover available options or look up an existing client/advance.
     - When billing a returning client whose `client_id` is known, pass `client_id`; otherwise pass `client_name` for a quick one-time guest invoice.
@@ -67,6 +70,8 @@ class AimsServer extends Server
         AddInvoicePaymentTool::class,
         CreateAdvanceTool::class,
         CreateAdvancesTool::class,
+        UpdateAdvanceTool::class,
+        UpdateAdvancesTool::class,
         CancelAdvanceTool::class,
         CreateExpenseTool::class,
         CreateExpensesTool::class,

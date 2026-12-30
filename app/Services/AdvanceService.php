@@ -138,41 +138,113 @@ class AdvanceService
     }
 
     /**
-     * Update an existing advance and recompute its GST breakdown and voucher number if absent.
+     * Update an existing advance (partial updates supported), recompute GST breakdown, and optionally sync to Zoho Books.
      */
     public function updateAdvance(Advance $advance, array $data, bool $autoSyncZoho = true): Advance
     {
         $updated = DB::transaction(function () use ($advance, $data): Advance {
-            $clientId = !empty($data['client_id']) ? (int) $data['client_id'] : null;
-            $customerName = trim((string) ($data['customer_name'] ?? ''));
+            $advance->load(['rooms', 'client', 'gstRate']);
+
+            if (($advance->status ?? 'active') === 'cancelled') {
+                throw new InvalidArgumentException('Cannot edit a cancelled advance.');
+            }
+
+            $clientId = array_key_exists('client_id', $data)
+                ? (!empty($data['client_id']) ? (int) $data['client_id'] : null)
+                : ($advance->client_id ? (int) $advance->client_id : null);
+
+            $customerName = array_key_exists('customer_name', $data)
+                ? trim((string) ($data['customer_name'] ?? ''))
+                : (string) $advance->customer_name;
 
             if ($clientId && $customerName === '') {
                 $customerName = (string) Client::findOrFail($clientId)->name;
             }
 
-            $gstRateId = !empty($data['gst_rate_id']) ? (int) $data['gst_rate_id'] : null;
+            if ($customerName === '') {
+                throw new InvalidArgumentException('Specify either client_id or customer_name.');
+            }
+
+            $date = (array_key_exists('date', $data) && !empty($data['date']))
+                ? $data['date']
+                : $advance->date;
+            $bookingDate = array_key_exists('booking_date', $data)
+                ? ($data['booking_date'] ?: null)
+                : $advance->booking_date;
+            $checkOutDate = array_key_exists('check_out_date', $data)
+                ? ($data['check_out_date'] ?: null)
+                : $advance->check_out_date;
+
+            if ($bookingDate && $checkOutDate && $checkOutDate < $bookingDate) {
+                throw new InvalidArgumentException('check_out_date must be on or after booking_date.');
+            }
+
+            $guestPhone = array_key_exists('guest_phone', $data)
+                ? (trim((string) ($data['guest_phone'] ?? '')) !== '' ? trim((string) $data['guest_phone']) : null)
+                : $advance->guest_phone;
+            $notes = array_key_exists('notes', $data)
+                ? (trim((string) ($data['notes'] ?? '')) !== '' ? trim((string) $data['notes']) : null)
+                : $advance->notes;
+            $source = array_key_exists('source', $data)
+                ? (trim((string) ($data['source'] ?? '')) !== '' ? trim((string) $data['source']) : null)
+                : $advance->source;
+
+            $gstRateId = array_key_exists('gst_rate_id', $data)
+                ? (!empty($data['gst_rate_id']) ? (int) $data['gst_rate_id'] : null)
+                : ($advance->gst_rate_id ? (int) $advance->gst_rate_id : null);
             $gstRate = $gstRateId ? GstRate::findOrFail($gstRateId) : null;
-            $amount = round((float) $data['amount'], 2);
+
+            $amount = (array_key_exists('amount', $data) && $data['amount'] !== null && $data['amount'] !== '')
+                ? round((float) $data['amount'], 2)
+                : round((float) $advance->amount, 2);
+
+            if ($amount < 0.01) {
+                throw new InvalidArgumentException('Advance amount must be at least 0.01.');
+            }
+
+            $paymentMethodId = array_key_exists('payment_method_id', $data)
+                ? (!empty($data['payment_method_id']) ? (int) $data['payment_method_id'] : null)
+                : ($advance->payment_method_id ? (int) $advance->payment_method_id : null);
+
+            $isConsumedOrApplied = $advance->is_consumed
+                || ($advance->status ?? 'active') === 'consumed'
+                || !empty($advance->zoho_applied_at);
+            $oldGstRateId = $advance->gst_rate_id ? (int) $advance->gst_rate_id : null;
+            $oldClientId = $advance->client_id ? (int) $advance->client_id : null;
+
+            if (
+                $isConsumedOrApplied
+                && (abs($amount - round((float) $advance->amount, 2)) > 0.009 || $gstRateId !== $oldGstRateId || $clientId !== $oldClientId)
+            ) {
+                throw new InvalidArgumentException('Cannot change amount, GST rate, or client on an advance that has already been consumed by an invoice. Unlink it from the invoice first.');
+            }
+
             $breakdown = $this->computeGstBreakdown($amount, $gstRate);
 
             $advance->update([
                 'receipt_number' => $advance->receipt_number ?: $this->generateNextReceiptNumber(),
-                'date' => $data['date'],
-                'booking_date' => $data['booking_date'] ?? null,
-                'check_out_date' => $data['check_out_date'] ?? null,
+                'date' => $date,
+                'booking_date' => $bookingDate,
+                'check_out_date' => $checkOutDate,
                 'client_id' => $clientId,
                 'customer_name' => $customerName,
-                'guest_phone' => isset($data['guest_phone']) && trim((string) $data['guest_phone']) !== '' ? trim((string) $data['guest_phone']) : null,
-                'notes' => isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null,
-                'source' => isset($data['source']) && trim((string) $data['source']) !== '' ? trim((string) $data['source']) : null,
+                'guest_phone' => $guestPhone,
+                'notes' => $notes,
+                'source' => $source,
                 'amount' => $amount,
                 'gst_rate_id' => $gstRateId,
                 'taxable_amount' => $breakdown['taxable_amount'],
                 'gst_amount' => $breakdown['gst_amount'],
-                'payment_method_id' => $data['payment_method_id'] ?? null,
+                'payment_method_id' => $paymentMethodId,
             ]);
 
-            $advance->rooms()->sync(array_map('intval', $data['room_ids']));
+            if (array_key_exists('room_ids', $data)) {
+                $roomIds = array_values(array_unique(array_map('intval', $data['room_ids'] ?? [])));
+                if ($roomIds === []) {
+                    throw new InvalidArgumentException('Specify at least one room via room_ids or room_numbers.');
+                }
+                $advance->rooms()->sync($roomIds);
+            }
 
             return $advance->fresh(['rooms', 'paymentMethod', 'client', 'gstRate']);
         });
@@ -188,6 +260,43 @@ class AdvanceService
         }
 
         return $updated;
+    }
+
+    /**
+     * Atomically update multiple booking advances in a single transaction, then optionally sync unapplied advances to Zoho Books.
+     *
+     * @param  array<int, array{advance: Advance, data: array<string, mixed>}>  $updates
+     * @return array<int, Advance>
+     */
+    public function updateAdvancesBatch(array $updates, bool $autoSyncZoho = true): array
+    {
+        $updated = DB::transaction(function () use ($updates): array {
+            $results = [];
+            foreach ($updates as $entry) {
+                $results[] = $this->updateAdvance($entry['advance'], $entry['data'], false);
+            }
+
+            return $results;
+        });
+
+        if (!$autoSyncZoho) {
+            return $updated;
+        }
+
+        $synced = [];
+        foreach ($updated as $adv) {
+            if (empty($adv->zoho_payment_id)) {
+                $this->zohoBooksService->tryAutoSyncAdvance($adv);
+                $synced[] = $adv->fresh(['rooms', 'paymentMethod', 'client', 'gstRate']);
+            } elseif (!$adv->is_consumed && empty($adv->zoho_applied_at) && ($adv->status ?? 'active') !== 'cancelled') {
+                $this->zohoBooksService->tryAutoSyncAdvanceUpdate($adv);
+                $synced[] = $adv->fresh(['rooms', 'paymentMethod', 'client', 'gstRate']);
+            } else {
+                $synced[] = $adv;
+            }
+        }
+
+        return $synced;
     }
 
     /**

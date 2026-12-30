@@ -6,6 +6,8 @@ use App\Mcp\Servers\AimsServer;
 use App\Mcp\Tools\AddInvoicePaymentTool;
 use App\Mcp\Tools\CancelAdvanceTool;
 use App\Mcp\Tools\CreateAdvancesTool;
+use App\Mcp\Tools\UpdateAdvancesTool;
+use App\Mcp\Tools\UpdateAdvanceTool;
 use App\Mcp\Tools\UpdateInvoicesTool;
 use App\Mcp\Tools\UpdateInvoiceTool;
 use App\Models\Account;
@@ -1317,5 +1319,192 @@ class GstAndZohoFlowTest extends TestCase
         $invPaid->refresh();
         $this->assertSame('ZOHO_PAID', $invPaid->zoho_payment_id);
         $this->assertNull($invPaid->zoho_sync_error);
+    }
+
+    public function test_mcp_update_advance_partial_edit_zoho_sync_and_guards(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Adv Edit',
+            'email' => 'admin-adv-edit@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $caUser = User::create([
+            'name' => 'CA Adv Edit',
+            'email' => 'ca-adv-edit@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_CA,
+        ]);
+
+        $room2 = Room::create([
+            'room_number' => '102',
+            'room_type' => 'Suite',
+            'base_rate' => 3000,
+            'status' => 'available',
+        ]);
+
+        $advance = app(AdvanceService::class)->createAdvance([
+            'date' => '2026-12-28',
+            'booking_date' => '2026-12-30',
+            'check_out_date' => '2026-12-31',
+            'customer_name' => 'Partial Adv Guest',
+            'amount' => 1050.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+
+        // Read-only CA user must be blocked
+        AimsServer::actingAs($caUser)
+            ->tool(UpdateAdvanceTool::class, [
+                'receipt_number' => $advance->receipt_number,
+                'notes' => 'Blocked note',
+            ])
+            ->assertHasErrors();
+
+        // Partial update changes only dates/notes; amount, GST, payment method, and rooms stay intact
+        AimsServer::actingAs($admin)
+            ->tool(UpdateAdvanceTool::class, [
+                'receipt_number' => $advance->receipt_number,
+                'booking_date' => '2027-01-02',
+                'check_out_date' => '2027-01-04',
+                'notes' => 'Shifted stay dates',
+            ])
+            ->assertOk()
+            ->assertSee('Shifted stay dates');
+
+        $advance->refresh()->load('rooms');
+        $this->assertSame('2027-01-02', $advance->booking_date);
+        $this->assertSame('2027-01-04', $advance->check_out_date);
+        $this->assertSame('Shifted stay dates', $advance->notes);
+        $this->assertEquals(1050.00, (float) $advance->amount);
+        $this->assertSame($this->gst5->id, (int) $advance->gst_rate_id);
+        $this->assertSame($this->bankAccount->id, (int) $advance->payment_method_id);
+        $this->assertSame([$this->room->id], $advance->rooms->pluck('id')->all());
+
+        // Auto-sync pushes edits to Zoho when unapplied and zoho_auto_sync is enabled
+        Setting::set('zoho_auto_sync', '1');
+        $advance->update(['zoho_payment_id' => 'Z_ADV_PARTIAL_1']);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            '*customerpayments/Z_ADV_PARTIAL_1*' => Http::response([
+                'code' => 0,
+                'payment' => ['payment_id' => 'Z_ADV_PARTIAL_1'],
+            ]),
+        ]);
+
+        AimsServer::actingAs($admin)
+            ->tool(UpdateAdvanceTool::class, [
+                'advance_id' => $advance->id,
+                'amount' => 2100.00,
+                'room_numbers' => ['102'],
+            ])
+            ->assertOk()
+            ->assertSee('Also updated in Zoho Books');
+
+        $advance->refresh()->load('rooms');
+        $this->assertEquals(2100.00, (float) $advance->amount);
+        $this->assertEquals(2000.00, (float) $advance->taxable_amount);
+        $this->assertEquals(100.00, (float) $advance->gst_amount);
+        $this->assertSame([$room2->id], $advance->rooms->pluck('id')->all());
+        Http::assertSent(fn ($req) => $req->method() === 'PUT' && str_contains($req->url(), '/customerpayments/Z_ADV_PARTIAL_1') && ($req->data()['amount'] ?? null) == 2100.0);
+
+        // Consumed advance blocks financial mutations (amount) but allows notes update
+        $advance->update(['is_consumed' => true, 'status' => 'consumed']);
+        AimsServer::actingAs($admin)
+            ->tool(UpdateAdvanceTool::class, [
+                'advance_id' => $advance->id,
+                'amount' => 3000.00,
+            ])
+            ->assertHasErrors();
+
+        AimsServer::actingAs($admin)
+            ->tool(UpdateAdvanceTool::class, [
+                'advance_id' => $advance->id,
+                'notes' => 'Metadata allowed after consume',
+            ])
+            ->assertOk()
+            ->assertSee('already consumed/applied');
+
+        $this->assertSame('Metadata allowed after consume', $advance->fresh()->notes);
+
+        // Cancelled advance blocks editing completely
+        $cancelled = app(AdvanceService::class)->createAdvance([
+            'date' => '2026-12-28',
+            'customer_name' => 'Cancelled Edit Guest',
+            'amount' => 500.00,
+            'room_ids' => [$this->room->id],
+        ], false);
+        app(AdvanceService::class)->cancelAdvance($cancelled, 'Refunded', false);
+
+        AimsServer::actingAs($admin)
+            ->tool(UpdateAdvanceTool::class, [
+                'advance_id' => $cancelled->id,
+                'notes' => 'Should fail',
+            ])
+            ->assertHasErrors();
+    }
+
+    public function test_mcp_update_advances_batch_updates_atomically_and_rolls_back_on_error(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Adv Batch Edit',
+            'email' => 'admin-adv-batch-edit@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $advService = app(AdvanceService::class);
+        $adv1 = $advService->createAdvance([
+            'date' => '2026-12-28',
+            'customer_name' => 'Batch Edit Adv 1',
+            'amount' => 1050.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+        $adv2 = $advService->createAdvance([
+            'date' => '2026-12-28',
+            'customer_name' => 'Batch Edit Adv 2',
+            'amount' => 2100.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->cashAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+
+        AimsServer::actingAs($admin)
+            ->tool(UpdateAdvancesTool::class, [
+                'advances' => [
+                    ['receipt_number' => $adv1->receipt_number, 'notes' => 'Batch note 1', 'amount' => 1575.00],
+                    ['advance_id' => $adv2->id, 'booking_date' => '2027-01-05', 'notes' => 'Batch note 2'],
+                ],
+            ])
+            ->assertOk()
+            ->assertSee($adv1->receipt_number)
+            ->assertSee($adv2->receipt_number);
+
+        $adv1->refresh();
+        $adv2->refresh();
+        $this->assertEquals(1575.00, (float) $adv1->amount);
+        $this->assertEquals(1500.00, (float) $adv1->taxable_amount);
+        $this->assertEquals(75.00, (float) $adv1->gst_amount);
+        $this->assertSame('Batch note 1', $adv1->notes);
+        $this->assertSame('2027-01-05', $adv2->booking_date);
+        $this->assertSame('Batch note 2', $adv2->notes);
+        $this->assertEquals(2100.00, (float) $adv2->amount);
+
+        // One invalid entry in the batch must abort without modifying the valid advance
+        AimsServer::actingAs($admin)
+            ->tool(UpdateAdvancesTool::class, [
+                'advances' => [
+                    ['advance_id' => $adv1->id, 'notes' => 'Should rollback'],
+                    ['receipt_number' => 'RV-DOES-NOT-EXIST', 'notes' => 'Missing'],
+                ],
+            ])
+            ->assertHasErrors();
+
+        $this->assertSame('Batch note 1', $adv1->fresh()->notes);
     }
 }

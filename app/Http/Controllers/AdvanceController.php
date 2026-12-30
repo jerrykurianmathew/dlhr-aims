@@ -164,7 +164,11 @@ class AdvanceController extends Controller
             }
         }
 
-        $this->advanceService->updateAdvance($advance, $validated);
+        try {
+            $this->advanceService->updateAdvance($advance, $validated);
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['amount' => $e->getMessage()]);
+        }
 
         return redirect()->route('advances.index')->with('success', 'Advance updated successfully.');
     }
