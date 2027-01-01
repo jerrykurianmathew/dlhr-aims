@@ -808,7 +808,7 @@
                         </div>
                         <div>
                             <div style="font-size:10.5px; text-transform:uppercase; color:var(--text-muted); font-weight:600">&minus; Prior Cancelled ({{ $rf['prior_cancelled_count'] }})</div>
-                            <div style="font-family:'IBM Plex Mono',monospace; font-size:15px; font-weight:600; margin-top:2px; color:oklch(0.5 0.15 20)">₹{{ number_format($rf['prior_cancelled_total'], 2) }}</div>
+                            <div style="font-family:'IBM Plex Mono',monospace; font-size:15px; font-weight:600; margin-top:2px; color:{{ $rf['prior_cancelled_total'] > 0 ? 'oklch(0.5 0.15 20)' : 'var(--text-muted)' }}">₹{{ number_format($rf['prior_cancelled_total'], 2) }}</div>
                         </div>
                         <div>
                             <div style="font-size:10.5px; text-transform:uppercase; color:var(--text-muted); font-weight:600">= Closing Open ({{ $rf['closing_count'] }})</div>

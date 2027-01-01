@@ -6,6 +6,7 @@ use App\Models\Advance;
 use App\Models\Client;
 use App\Models\EventLog;
 use App\Models\GstRate;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -16,17 +17,33 @@ class AdvanceService
     ) {}
 
     /**
-     * Generate the next unique receipt voucher number in RV-YYMM-NNNN format.
+     * Generate the next unique receipt voucher number in RV-YYMM-NNNN format using the max sequence for that month.
      */
-    public function generateNextReceiptNumber(): string
+    public function generateNextReceiptNumber(?string $receiptDate = null): string
     {
-        $latest = Advance::latest('id')->first();
-        $nextId = $latest ? $latest->id + 1 : 1;
+        $ym = $receiptDate ? Carbon::parse($receiptDate)->format('ym') : date('ym');
+        $prefix = 'RV-' . $ym . '-';
+
+        $maxSeq = 0;
+        $existingNumbers = Advance::where('receipt_number', 'like', $prefix . '%')->pluck('receipt_number');
+        $prefixLen = strlen($prefix);
+
+        foreach ($existingNumbers as $number) {
+            $suffix = substr((string) $number, $prefixLen);
+            if ($suffix !== '' && ctype_digit($suffix)) {
+                $seq = (int) $suffix;
+                if ($seq > $maxSeq) {
+                    $maxSeq = $seq;
+                }
+            }
+        }
+
+        $nextSeq = $maxSeq + 1;
 
         do {
-            $candidate = 'RV-' . date('ym') . '-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
+            $candidate = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
             $exists = Advance::where('receipt_number', $candidate)->exists();
-            $nextId++;
+            $nextSeq++;
         } while ($exists);
 
         return $candidate;
@@ -77,7 +94,7 @@ class AdvanceService
             $breakdown = $this->computeGstBreakdown($amount, $gstRate);
 
             $advance = Advance::create([
-                'receipt_number' => $data['receipt_number'] ?? $this->generateNextReceiptNumber(),
+                'receipt_number' => $data['receipt_number'] ?? $this->generateNextReceiptNumber($data['date'] ?? null),
                 'date' => $data['date'],
                 'booking_date' => $data['booking_date'] ?? null,
                 'check_out_date' => $data['check_out_date'] ?? null,
@@ -85,7 +102,7 @@ class AdvanceService
                 'customer_name' => $customerName,
                 'guest_phone' => isset($data['guest_phone']) && trim((string) $data['guest_phone']) !== '' ? trim((string) $data['guest_phone']) : null,
                 'notes' => isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null,
-                'source' => isset($data['source']) && trim((string) $data['source']) !== '' ? trim((string) $data['source']) : null,
+                'source' => isset($data['source']) && trim((string) $data['source']) !== '' ? trim((string) $data['source']) : 'Direct',
                 'amount' => $amount,
                 'gst_rate_id' => $gstRateId,
                 'taxable_amount' => $breakdown['taxable_amount'],
@@ -222,7 +239,7 @@ class AdvanceService
             $breakdown = $this->computeGstBreakdown($amount, $gstRate);
 
             $advance->update([
-                'receipt_number' => $advance->receipt_number ?: $this->generateNextReceiptNumber(),
+                'receipt_number' => $advance->receipt_number ?: $this->generateNextReceiptNumber($date),
                 'date' => $date,
                 'booking_date' => $bookingDate,
                 'check_out_date' => $checkOutDate,

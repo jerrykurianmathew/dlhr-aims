@@ -11,6 +11,7 @@ use App\Models\InvoiceItem;
 use App\Models\InvoicePayment;
 use App\Models\Room;
 use App\Support\IndianMoney;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -21,17 +22,33 @@ class InvoiceService
     ) {}
 
     /**
-     * Generate the next unique invoice number in INV-YYMM-NNNN format.
+     * Generate the next unique invoice number in INV-YYMM-NNNN format using the max sequence for that month.
      */
-    public function generateNextInvoiceNumber(): string
+    public function generateNextInvoiceNumber(?string $invoiceDate = null): string
     {
-        $latestInvoice = Invoice::latest('id')->first();
-        $nextId = $latestInvoice ? $latestInvoice->id + 1 : 1;
+        $ym = $invoiceDate ? Carbon::parse($invoiceDate)->format('ym') : date('ym');
+        $prefix = 'INV-' . $ym . '-';
+
+        $maxSeq = 0;
+        $existingNumbers = Invoice::where('invoice_number', 'like', $prefix . '%')->pluck('invoice_number');
+        $prefixLen = strlen($prefix);
+
+        foreach ($existingNumbers as $number) {
+            $suffix = substr((string) $number, $prefixLen);
+            if ($suffix !== '' && ctype_digit($suffix)) {
+                $seq = (int) $suffix;
+                if ($seq > $maxSeq) {
+                    $maxSeq = $seq;
+                }
+            }
+        }
+
+        $nextSeq = $maxSeq + 1;
 
         do {
-            $candidate = 'INV-' . date('ym') . '-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
+            $candidate = $prefix . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
             $exists = Invoice::where('invoice_number', $candidate)->exists();
-            $nextId++;
+            $nextSeq++;
         } while ($exists);
 
         return $candidate;
@@ -75,20 +92,21 @@ class InvoiceService
     {
         $invoice = DB::transaction(function () use ($data): Invoice {
             $appliedAdvanceIds = array_values(array_unique(array_map('intval', $data['applied_advance_ids'] ?? [])));
+            $appliedAdvances = collect();
 
             if ($appliedAdvanceIds !== []) {
-                $advances = Advance::whereIn('id', $appliedAdvanceIds)
+                $appliedAdvances = Advance::whereIn('id', $appliedAdvanceIds)
                     ->where('is_consumed', false)
                     ->where(function ($q) {
                         $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
                     })
                     ->get();
 
-                if ($advances->count() !== count($appliedAdvanceIds)) {
+                if ($appliedAdvances->count() !== count($appliedAdvanceIds)) {
                     throw new InvalidArgumentException('One or more selected advances do not exist, have been cancelled, or have already been consumed.');
                 }
 
-                $advancePaid = (float) $advances->sum('amount');
+                $advancePaid = (float) $appliedAdvances->sum('amount');
             } else {
                 $advancePaid = (float) ($data['advance_paid'] ?? 0);
             }
@@ -97,15 +115,22 @@ class InvoiceService
             $client = $clientId ? Client::find($clientId) : null;
             $isInterState = IndianMoney::isInterState($client?->gst_number);
 
+            $source = isset($data['source']) && trim((string) $data['source']) !== ''
+                ? trim((string) $data['source'])
+                : ($appliedAdvances
+                    ->pluck('source')
+                    ->map(fn ($s) => trim((string) $s))
+                    ->first(fn (string $s) => $s !== '') ?? 'Direct');
+
             $invoice = Invoice::create([
-                'invoice_number' => $data['invoice_number'] ?? $this->generateNextInvoiceNumber(),
+                'invoice_number' => $data['invoice_number'] ?? $this->generateNextInvoiceNumber($data['invoice_date'] ?? null),
                 'invoice_date' => $data['invoice_date'],
                 'check_in_date' => $data['check_in_date'] ?? null,
                 'check_out_date' => $data['check_out_date'] ?? null,
                 'client_id' => $clientId,
                 'client_name' => $clientId ? null : ($data['client_name'] ?? null),
                 'customer_notes' => $data['customer_notes'] ?? null,
-                'source' => isset($data['source']) && trim((string) $data['source']) !== '' ? trim((string) $data['source']) : null,
+                'source' => $source,
                 'advance_paid' => $advancePaid,
                 'payment_method_id' => $data['payment_method_id'] ?? null,
                 'split_payment_amount' => !empty($data['split_payment_amount']) ? (float) $data['split_payment_amount'] : null,

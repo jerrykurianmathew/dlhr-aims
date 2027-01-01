@@ -32,6 +32,7 @@ class CreateInvoicesTool extends AimsTool
                     'invoice_date' => $schema->string()->description('Invoice date in YYYY-MM-DD format (defaults to today).'),
                     'check_in_date' => $schema->string()->description('Optional check-in date (YYYY-MM-DD).'),
                     'check_out_date' => $schema->string()->description('Optional check-out date (YYYY-MM-DD, on or after check_in_date).'),
+                    'source' => $schema->string()->max(40)->description('Optional booking source/channel (e.g. Direct, Walk-in, Booking.com, MakeMyTrip, Agoda). Defaults to the linked advance source or Direct.'),
                     'customer_notes' => $schema->string()->max(2000)->description('Optional notes or terms for the customer.'),
                     'items' => $schema->array()
                         ->items($schema->object([
@@ -90,6 +91,7 @@ class CreateInvoicesTool extends AimsTool
             'invoices.*.check_out_date' => ['nullable', 'date_format:Y-m-d'],
             'invoices.*.client_id' => ['nullable', 'integer', 'exists:clients,id'],
             'invoices.*.client_name' => ['nullable', 'string', 'max:255'],
+            'invoices.*.source' => ['nullable', 'string', 'max:40'],
             'invoices.*.customer_notes' => ['nullable', 'string', 'max:2000'],
             'invoices.*.items' => ['required', 'array', 'min:1'],
             'invoices.*.items.*.room_id' => ['nullable', 'integer', 'exists:rooms,id'],

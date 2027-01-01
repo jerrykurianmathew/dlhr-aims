@@ -1681,4 +1681,103 @@ class GstAndZohoFlowTest extends TestCase
         $this->assertContains('09_Advance_Roll_Forward_2026-12-01_to_2026-12-31.csv', $names);
         $this->assertContains('11_Proprietor_Drawings_Ledger_2026-12-01_to_2026-12-31.csv', $names);
     }
+
+    public function test_sequential_numbering_has_no_gaps_after_rollback_and_source_inherits_or_defaults(): void
+    {
+        $invService = app(InvoiceService::class);
+        $advService = app(AdvanceService::class);
+
+        // Invoice #1 on 2027-01-01 -> INV-2701-0001, default source Direct
+        $inv1 = $invService->createInvoice([
+            'invoice_date' => '2027-01-01',
+            'client_name' => 'Seq Guest 1',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        $this->assertSame('INV-2701-0001', $inv1->invoice_number);
+        $this->assertSame('Direct', $inv1->source);
+
+        // Rolled-back overpayment must not advance the sequence
+        try {
+            $invService->createInvoice([
+                'invoice_date' => '2027-01-01',
+                'client_name' => 'Rollback Guest',
+                'payment_amount' => 5000.00,
+                'payment_method_id' => $this->cashAccount->id,
+                'items' => [[
+                    'room_id' => $this->room->id,
+                    'nights' => 1,
+                    'base_rate' => 2000.00,
+                    'gst_rate_id' => $this->gst5->id,
+                ]],
+            ], false);
+            $this->fail('Expected InvalidArgumentException on rolled-back overpayment.');
+        } catch (InvalidArgumentException) {
+            // Expected rollback
+        }
+
+        // Invoice #2 on 2027-01-01 -> INV-2701-0002 (no gap)
+        $inv2 = $invService->createInvoice([
+            'invoice_date' => '2027-01-01',
+            'client_name' => 'Seq Guest 2',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        $this->assertSame('INV-2701-0002', $inv2->invoice_number);
+        $this->assertSame('Direct', $inv2->source);
+
+        // Advance #1 with source Booking.com -> RV-2701-0001; invoice applying it inherits Booking.com
+        $adv1 = $advService->createAdvance([
+            'date' => '2027-01-01',
+            'booking_date' => '2027-01-05',
+            'customer_name' => 'OTA Guest',
+            'source' => 'Booking.com',
+            'amount' => 1050.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+
+        $this->assertSame('RV-2701-0001', $adv1->receipt_number);
+        $this->assertSame('Booking.com', $adv1->source);
+
+        $inv3 = $invService->createInvoice([
+            'invoice_date' => '2027-01-01',
+            'client_name' => 'OTA Guest',
+            'applied_advance_ids' => [$adv1->id],
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        $this->assertSame('INV-2701-0003', $inv3->invoice_number);
+        $this->assertSame('Booking.com', $inv3->source);
+
+        // Advance #2 without source -> RV-2701-0002, default source Direct
+        $adv2 = $advService->createAdvance([
+            'date' => '2027-01-01',
+            'booking_date' => '2027-01-06',
+            'customer_name' => 'Direct Guest',
+            'amount' => 1050.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->cashAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+
+        $this->assertSame('RV-2701-0002', $adv2->receipt_number);
+        $this->assertSame('Direct', $adv2->source);
+    }
 }

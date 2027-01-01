@@ -331,7 +331,7 @@
                 invoice_date: '{{ old('invoice_date', date('Y-m-d')) }}',
                 check_in_date: pf ? (pf.check_in_date || '') : '{{ old('check_in_date', '') }}',
                 check_out_date: pf ? (pf.check_out_date || '') : '{{ old('check_out_date', '') }}',
-                source: pf && pf.source ? pf.source : @js(old('source', '')),
+                source: pf && pf.source ? pf.source : @js(old('source', 'Direct')),
                 payment_date: '{{ old('payment_date', old('invoice_date', date('Y-m-d'))) }}',
                 paymentDateManuallyEdited: {{ old('payment_date') && old('payment_date') !== old('invoice_date', date('Y-m-d')) ? 'true' : 'false' }},
                 applicableAdvances: [],

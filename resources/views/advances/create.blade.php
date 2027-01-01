@@ -159,7 +159,7 @@
                     <select name="source" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
                         <option value="">Unspecified</option>
                         @foreach(\App\Support\IndianMoney::BOOKING_SOURCES as $src)
-                            <option value="{{ $src }}" {{ old('source') === $src ? 'selected' : '' }}>{{ $src }}</option>
+                            <option value="{{ $src }}" {{ old('source', 'Direct') === $src ? 'selected' : '' }}>{{ $src }}</option>
                         @endforeach
                     </select>
                     @error('source') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
