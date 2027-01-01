@@ -13,6 +13,8 @@ use App\Mcp\Tools\UpdateInvoiceTool;
 use App\Models\Account;
 use App\Models\Advance;
 use App\Models\Client;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\GstRate;
 use App\Models\Room;
 use App\Models\Setting;
@@ -22,6 +24,7 @@ use App\Services\BookingOverlapService;
 use App\Services\InvoiceService;
 use App\Services\ReportService;
 use App\Services\ZohoBooksService;
+use App\Support\IndianMoney;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -1506,5 +1509,176 @@ class GstAndZohoFlowTest extends TestCase
             ->assertHasErrors();
 
         $this->assertSame('Batch note 1', $adv1->fresh()->notes);
+    }
+
+    public function test_ca_gst_reports_exports_and_zip_pack(): void
+    {
+        $caUser = User::create([
+            'name' => 'CA Report User',
+            'email' => 'ca-reports@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_CA,
+        ]);
+
+        $manager = User::create([
+            'name' => 'Manager Report Block',
+            'email' => 'manager-reports@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_MANAGER,
+        ]);
+
+        // Verify complete Indian GST state/UT code map
+        $this->assertSame('38-Ladakh', IndianMoney::gstStateName('38ABCDE1234F1Z5'));
+        $this->assertSame('11-Sikkim', IndianMoney::gstStateName('11ABCDE1234F1Z5'));
+        $this->assertSame('26-Dadra & Nagar Haveli and Daman & Diu', IndianMoney::gstStateName('26ABCDE1234F1Z5'));
+        $this->assertSame('32-Kerala', IndianMoney::gstStateName(''));
+
+        $kaClient = Client::create([
+            'name' => 'Karnataka Tech Pvt Ltd',
+            'gst_number' => '29ABCDE1234F1Z5',
+        ]);
+
+        $advService = app(AdvanceService::class);
+        $invService = app(InvoiceService::class);
+
+        // Nov 2026 inter-state B2B advance (₹1,050 = ₹1,000 taxable + ₹50 IGST), adjusted in Dec 2026
+        $novAdv = $advService->createAdvance([
+            'date' => '2026-11-25',
+            'booking_date' => '2026-12-10',
+            'client_id' => $kaClient->id,
+            'customer_name' => 'Karnataka Tech Pvt Ltd',
+            'amount' => 1050.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+
+        // Dec 2026 B2B inter-state invoice consuming Nov advance (₹2,000 taxable + ₹100 IGST = ₹2,100)
+        $invService->createInvoice([
+            'invoice_number' => 'INV-2612-0001',
+            'invoice_date' => '2026-12-10',
+            'client_id' => $kaClient->id,
+            'applied_advance_ids' => [$novAdv->id],
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        // Deliberate gap INV-2612-0002 to verify Table 13 sequence gap detection
+        // Dec 2026 B2C intra-state invoice (₹2,000 taxable + ₹50 CGST + ₹50 SGST = ₹2,100)
+        $invService->createInvoice([
+            'invoice_number' => 'INV-2612-0003',
+            'invoice_date' => '2026-12-15',
+            'client_name' => 'Kerala Walkin Guest',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+
+        // Dec 2026 unadjusted advance (₹2,100 = ₹2,000 taxable + ₹100 GST)
+        $advService->createAdvance([
+            'date' => '2026-12-20',
+            'booking_date' => '2027-01-05',
+            'customer_name' => 'Jan Booking Guest',
+            'amount' => 2100.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+
+        // Dec 2026 cancelled advance (included in Table 13 cancelled count, excluded from 11A & Roll-Forward open)
+        $cancelledAdv = $advService->createAdvance([
+            'date' => '2026-12-22',
+            'customer_name' => 'Cancelled Dec Guest',
+            'amount' => 525.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->cashAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+        $advService->cancelAdvance($cancelledAdv, 'No show', false);
+
+        // Operational expense
+        $cat = ExpenseCategory::create(['name' => 'Electricity', 'is_operational' => true]);
+        Expense::create([
+            'date' => '2026-12-18',
+            'expense_category_id' => $cat->id,
+            'amount' => 1500.00,
+            'payment_method_id' => $this->bankAccount->id,
+            'notes' => 'KSEB Bill',
+        ]);
+
+        // Manager cannot download CA pack
+        $this->actingAs($manager)
+            ->get('/reports/export-ca-pack?period=monthly&ref_date=2026-12-15')
+            ->assertForbidden();
+
+        // CA user renders reports page with all new sections
+        $this->actingAs($caUser)
+            ->get('/reports?period=monthly&ref_date=2026-12-15')
+            ->assertOk()
+            ->assertSee('GSTR-3B Table 3.1')
+            ->assertSee('Documents Issued Summary (Table 13 of GSTR-1)')
+            ->assertSee('Advance Roll-Forward')
+            ->assertSee('INV-2612-0002')
+            ->assertSee('Download CA GST Pack (ZIP)');
+
+        // Verify CSV exports
+        $csv3b = $this->actingAs($caUser)->get('/reports/export/gstr3b-summary?period=monthly&ref_date=2026-12-15')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Net GSTR-3B Table 3.1(a) Output Tax Payable', $csv3b);
+        $this->assertStringContainsString('5000.00', $csv3b); // 4000 inv + 2000 11A - 1000 11B
+        $this->assertStringContainsString('250.00', $csv3b); // Net tax: 100 inv IGST + 100 inv CGST/SGST + 100 11A - 50 11B
+
+        $csvHsn = $this->actingAs($caUser)->get('/reports/export/gstr1-hsn?period=monthly&ref_date=2026-12-15')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Supply Type', $csvHsn);
+        $this->assertStringContainsString('B2B,996311', $csvHsn);
+        $this->assertStringContainsString('B2C,996311', $csvHsn);
+
+        $csv11b = $this->actingAs($caUser)->get('/reports/export/gstr1-11b?period=monthly&ref_date=2026-12-15')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Prior-Period Advance', $csv11b);
+        $this->assertStringContainsString('29-Karnataka', $csv11b);
+        $this->assertStringContainsString('50.00,0.00,0.00', $csv11b); // IGST 50, CGST 0, SGST 0
+
+        $csvDocs = $this->actingAs($caUser)->get('/reports/export/gstr1-docs?period=monthly&ref_date=2026-12-15')->assertOk()->streamedContent();
+        $this->assertStringContainsString('INV-2612-0001,INV-2612-0003,2,0,2', $csvDocs);
+        $this->assertStringContainsString('Missing serial(s): INV-2612-0002', $csvDocs);
+
+        $csvSales = $this->actingAs($caUser)->get('/reports/export/sales-register?period=monthly&ref_date=2026-12-15')->assertOk()->streamedContent();
+        $this->assertStringContainsString('INV-2612-0001', $csvSales);
+        $this->assertStringContainsString('INV-2612-0003', $csvSales);
+
+        $csvRf = $this->actingAs($caUser)->get('/reports/export/advance-rollforward?period=monthly&ref_date=2026-12-15')->assertOk()->streamedContent();
+        $this->assertStringContainsString('"Opening Unadjusted Advances",1,1050.00', $csvRf);
+        $this->assertStringContainsString('"Add: Advances Received in Period (11A)",1,2100.00', $csvRf);
+        $this->assertStringContainsString('"Less: Advances Adjusted on Invoices (11B)",1,1050.00', $csvRf);
+        $this->assertStringContainsString('"Closing Unadjusted Advances",1,2100.00', $csvRf);
+        $this->assertStringContainsString('"Info: Same-Period Cancelled Advances (excl. above)",1,525.00', $csvRf);
+
+        // Verify ZIP pack contains all 11 CSV files for CA user
+        $zipResp = $this->actingAs($caUser)
+            ->get('/reports/export-ca-pack?period=monthly&ref_date=2026-12-15')
+            ->assertOk();
+
+        $zipPath = $zipResp->getFile()->getPathname();
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($zipPath) === true);
+        $this->assertSame(11, $zip->numFiles);
+        $names = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $names[] = $zip->getNameIndex($i);
+        }
+        $zip->close();
+        @unlink($zipPath);
+
+        $this->assertContains('01_GSTR3B_Table_3_1_Summary_2026-12-01_to_2026-12-31.csv', $names);
+        $this->assertContains('07_GSTR1_Table_13_Documents_Issued_2026-12-01_to_2026-12-31.csv', $names);
+        $this->assertContains('08_Full_Sales_Register_2026-12-01_to_2026-12-31.csv', $names);
+        $this->assertContains('09_Advance_Roll_Forward_2026-12-01_to_2026-12-31.csv', $names);
+        $this->assertContains('11_Proprietor_Drawings_Ledger_2026-12-01_to_2026-12-31.csv', $names);
     }
 }

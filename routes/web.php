@@ -105,6 +105,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:admin,ca')->group(function () {
         Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
         Route::get('reports/export/{type}', [ReportController::class, 'exportCsv'])->name('reports.export');
+        Route::get('reports/export-ca-pack', [ReportController::class, 'exportCaPack'])->name('reports.export-ca-pack');
         Route::get('zoho/reconcile', [ZohoReconcileController::class, 'index'])->name('zoho.reconcile');
     });
 
