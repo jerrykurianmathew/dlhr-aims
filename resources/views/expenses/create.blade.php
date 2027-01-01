@@ -11,11 +11,19 @@
     @php
         $drawingCategoryIds = $categories->where('is_operational', false)->pluck('id')->map(fn($id) => (string) $id)->values()->toArray();
     @endphp
-    <div style="max-width:600px" x-data="{
+    <div style="max-width:640px" x-data="{
         selectedCategory: '{{ old('expense_category_id', '') }}',
         drawingIds: @js($drawingCategoryIds),
+        billAmount: '{{ old('amount', '') }}',
+        gstAmount: '{{ old('gst_amount', '') }}',
+        vendorGstin: '{{ old('vendor_gstin', '') }}',
         get isDrawing() {
             return this.drawingIds.includes(String(this.selectedCategory));
+        },
+        get taxablePreview() {
+            const a = parseFloat(this.billAmount) || 0;
+            const g = parseFloat(this.gstAmount) || 0;
+            return Math.max(0, a - g).toFixed(2);
         }
     }">
         <form action="{{ route('expenses.store') }}" method="POST" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:24px; background:var(--bg-card); padding:32px; border:1px solid var(--border-color); border-radius:2px">
@@ -30,7 +38,7 @@
                 
                 <div style="display:flex; flex-direction:column; gap:8px">
                     <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Amount (₹) <span style="color:oklch(0.6 0.15 20)">*</span></label>
-                    <input type="number" step="0.01" name="amount" value="{{ old('amount') }}" required placeholder="0.00" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                    <input type="number" step="0.01" name="amount" x-model="billAmount" value="{{ old('amount') }}" required placeholder="0.00" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
                     @error('amount') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
                 </div>
             </div>
@@ -73,6 +81,32 @@
                     </label>
                     <input type="text" name="utr_number" value="{{ old('utr_number') }}" :required="isDrawing" placeholder="e.g. UTR / Cheque / Txn ID" style="padding:10px 12px; font-size:14px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
                     @error('utr_number') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
+                </div>
+            </div>
+
+            <div x-show="!isDrawing" style="padding:16px; border:1px dashed var(--border-color); background:var(--bg-app); border-radius:2px; display:flex; flex-direction:column; gap:14px">
+                <div style="font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted)">Optional Vendor &amp; Input GST (ITC — GSTR-3B Table 4)</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div style="display:flex; flex-direction:column; gap:6px">
+                        <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Vendor / Supplier Name</label>
+                        <input type="text" name="vendor_name" value="{{ old('vendor_name') }}" placeholder="e.g. JioFiber, MakeMyTrip, Laundry Co." style="padding:8px 10px; font-size:13.5px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:6px">
+                        <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Vendor GSTIN</label>
+                        <input type="text" name="vendor_gstin" x-model="vendorGstin" value="{{ old('vendor_gstin') }}" placeholder="15-digit GSTIN" style="padding:8px 10px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; text-transform:uppercase; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:6px">
+                        <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Vendor Bill / Invoice No.</label>
+                        <input type="text" name="invoice_reference" value="{{ old('invoice_reference') }}" placeholder="e.g. INV/2026-27/123" style="padding:8px 10px; font-size:13.5px; font-family:'IBM Plex Mono',monospace; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:6px">
+                        <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Input GST Included (₹)</label>
+                        <input type="number" step="0.01" min="0" name="gst_amount" x-model="gstAmount" value="{{ old('gst_amount') }}" placeholder="0.00" style="padding:8px 10px; font-size:13.5px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
+                    </div>
+                </div>
+                <div x-show="parseFloat(gstAmount || 0) > 0" style="font-size:11.5px; color:var(--text-muted)">
+                    Taxable base: <strong>₹<span x-text="taxablePreview"></span></strong> ·
+                    <span x-text="(vendorGstin.trim().length >= 2 && /^\d{2}/.test(vendorGstin.trim()) && vendorGstin.trim().slice(0,2) !== '32') ? 'Inter-state IGST ITC' : 'Intra-state CGST + SGST ITC'"></span>
                 </div>
             </div>
 

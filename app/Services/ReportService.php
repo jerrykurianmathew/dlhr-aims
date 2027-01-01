@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\InvoicePayment;
+use App\Models\Room;
 use App\Support\IndianMoney;
 use Carbon\Carbon;
 
@@ -39,6 +40,15 @@ class ReportService
                 $label = $start->format('d M') . ' - ' . $end->format('d M Y');
                 $prevDate = $ref->copy()->subWeek()->toDateString();
                 $nextDate = $ref->copy()->addWeek()->toDateString();
+                break;
+            case 'fy':
+                // Indian Financial Year: April 1 to March 31
+                $fyStartYear = $ref->month >= 4 ? $ref->year : $ref->year - 1;
+                $start = Carbon::create($fyStartYear, 4, 1)->startOfDay();
+                $end = Carbon::create($fyStartYear + 1, 3, 31)->endOfDay();
+                $label = 'FY ' . $fyStartYear . '-' . substr((string) ($fyStartYear + 1), -2);
+                $prevDate = $start->copy()->subYear()->toDateString();
+                $nextDate = $start->copy()->addYear()->toDateString();
                 break;
             case 'yearly':
                 $start = $ref->copy()->startOfYear();
@@ -89,14 +99,14 @@ class ReportService
         $rangeStart = $periodData['startDate'];
         $rangeEnd = $periodData['endDate'];
 
-        // 1. Accrual Revenue vs. GST Liability
-        $invoiceCount = Invoice::whereBetween('invoice_date', [$rangeStart, $rangeEnd])->count();
+        // 1. Accrual Revenue vs. GST Liability (active invoices only)
+        $invoiceCount = Invoice::active()->whereBetween('invoice_date', [$rangeStart, $rangeEnd])->count();
 
-        $actualRevenue = (float) Invoice::whereBetween('invoice_date', [$rangeStart, $rangeEnd])
+        $actualRevenue = (float) Invoice::active()->whereBetween('invoice_date', [$rangeStart, $rangeEnd])
             ->selectRaw('COALESCE(SUM(taxable_amount + COALESCE(adjustment, 0)), 0) as revenue')
             ->value('revenue');
 
-        $invoiceGstLiability = (float) Invoice::whereBetween('invoice_date', [$rangeStart, $rangeEnd])
+        $invoiceGstLiability = (float) Invoice::active()->whereBetween('invoice_date', [$rangeStart, $rangeEnd])
             ->sum('gst_amount');
 
         $advanceGstReceived = (float) Advance::whereBetween('date', [$rangeStart, $rangeEnd])
@@ -110,7 +120,7 @@ class ReportService
                 $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
             })
             ->whereHas('invoice', function ($query) use ($rangeStart, $rangeEnd) {
-                $query->whereBetween('invoice_date', [$rangeStart, $rangeEnd]);
+                $query->active()->whereBetween('invoice_date', [$rangeStart, $rangeEnd]);
             })
             ->sum('gst_amount');
 
@@ -119,12 +129,13 @@ class ReportService
 
         $totalIncome = $actualRevenue + $invoiceGstLiability;
 
-        // 2. Cash Collected from Invoices (Checkout + Subsequent Payments, excluding prior advances)
-        $checkoutCash = (float) Invoice::whereRaw('COALESCE(payment_date, invoice_date) BETWEEN ? AND ?', [$rangeStart, $rangeEnd])
+        // 2. Cash Collected from Invoices (Checkout + Subsequent Payments, excluding prior advances & cancelled invoices)
+        $checkoutCash = (float) Invoice::active()->whereRaw('COALESCE(payment_date, invoice_date) BETWEEN ? AND ?', [$rangeStart, $rangeEnd])
             ->selectRaw('COALESCE(SUM(COALESCE(payment_amount, 0) + COALESCE(split_payment_amount, 0)), 0) as cash')
             ->value('cash');
 
         $subsequentCash = (float) InvoicePayment::whereBetween('payment_date', [$rangeStart, $rangeEnd])
+            ->whereHas('invoice', fn ($q) => $q->active())
             ->sum('amount');
 
         $invoiceCashCollected = $checkoutCash + $subsequentCash;
@@ -163,15 +174,16 @@ class ReportService
             ->whereIn('payment_method_id', $cashAccountIds)
             ->sum('amount');
 
-        $cashPrimaryInvoice = (float) Invoice::whereRaw('COALESCE(payment_date, invoice_date) BETWEEN ? AND ?', [$rangeStart, $rangeEnd])
+        $cashPrimaryInvoice = (float) Invoice::active()->whereRaw('COALESCE(payment_date, invoice_date) BETWEEN ? AND ?', [$rangeStart, $rangeEnd])
             ->whereIn('payment_method_id', $cashAccountIds)
             ->sum('payment_amount');
 
-        $cashSplitInvoice = (float) Invoice::whereRaw('COALESCE(payment_date, invoice_date) BETWEEN ? AND ?', [$rangeStart, $rangeEnd])
+        $cashSplitInvoice = (float) Invoice::active()->whereRaw('COALESCE(payment_date, invoice_date) BETWEEN ? AND ?', [$rangeStart, $rangeEnd])
             ->whereIn('split_payment_method_id', $cashAccountIds)
             ->sum('split_payment_amount');
 
         $cashSubsequentPayments = (float) InvoicePayment::whereBetween('payment_date', [$rangeStart, $rangeEnd])
+            ->whereHas('invoice', fn ($q) => $q->active())
             ->whereIn('payment_method_id', $cashAccountIds)
             ->sum('amount');
 
@@ -260,11 +272,12 @@ class ReportService
      */
     public function getGstFilingData(string $startDate, string $endDate): array
     {
-        // Table 4A: B2B Sales Register
+        // Table 4A: B2B Sales Register (active invoices only)
         $gstr1B2b = InvoiceItem::join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->join('gst_rates', 'gst_rates.id', '=', 'invoice_items.gst_rate_id')
             ->join('clients', 'clients.id', '=', 'invoices.client_id')
             ->whereBetween('invoices.invoice_date', [$startDate, $endDate])
+            ->where(fn ($q) => $q->whereNull('invoices.status')->orWhere('invoices.status', '!=', 'cancelled'))
             ->whereNotNull('clients.gst_number')
             ->where('clients.gst_number', '!=', '')
             ->selectRaw("
@@ -300,11 +313,12 @@ class ReportService
                 return $row;
             });
 
-        // Table 7: B2C Sales Register (Rate-wise)
+        // Table 7: B2C Sales Register (Rate-wise, active invoices only)
         $gstr1B2c = InvoiceItem::join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->join('gst_rates', 'gst_rates.id', '=', 'invoice_items.gst_rate_id')
             ->leftJoin('clients', 'clients.id', '=', 'invoices.client_id')
             ->whereBetween('invoices.invoice_date', [$startDate, $endDate])
+            ->where(fn ($q) => $q->whereNull('invoices.status')->orWhere('invoices.status', '!=', 'cancelled'))
             ->where(function ($q) {
                 $q->whereNull('clients.gst_number')
                     ->orWhere('clients.gst_number', '=', '');
@@ -321,16 +335,15 @@ class ReportService
             ->orderBy('gst_rates.rate_percentage', 'asc')
             ->get();
 
-        // Table 12: HSN/SAC Summary split into B2B (12A) and B2C (12B)
+        // Table 12: HSN/SAC Summary split into B2B (12A) and B2C (12B), grouped by SAC code
         $gstr1Hsn = InvoiceItem::join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->join('gst_rates', 'gst_rates.id', '=', 'invoice_items.gst_rate_id')
             ->leftJoin('clients', 'clients.id', '=', 'invoices.client_id')
             ->whereBetween('invoices.invoice_date', [$startDate, $endDate])
+            ->where(fn ($q) => $q->whereNull('invoices.status')->orWhere('invoices.status', '!=', 'cancelled'))
             ->selectRaw("
                 CASE WHEN clients.gst_number IS NOT NULL AND clients.gst_number != '' THEN 'B2B' ELSE 'B2C' END as supply_type,
-                '996311' as sac_code,
-                'Room Accommodation / Lodging Services' as description,
-                'DAY-DAYS' as uqc,
+                COALESCE(NULLIF(invoice_items.sac_code, ''), '996311') as sac_code,
                 gst_rates.rate_percentage,
                 SUM(invoice_items.nights) as total_quantity,
                 SUM(invoice_items.amount) as taxable_value,
@@ -340,10 +353,18 @@ class ReportService
                 0 as cess,
                 SUM(invoice_items.total) as total_value
             ")
-            ->groupBy('supply_type', 'gst_rates.id', 'gst_rates.rate_percentage')
+            ->groupBy('supply_type', 'sac_code', 'gst_rates.id', 'gst_rates.rate_percentage')
             ->orderBy('supply_type', 'asc')
+            ->orderBy('sac_code', 'asc')
             ->orderBy('gst_rates.rate_percentage', 'asc')
-            ->get();
+            ->get()
+            ->map(function ($row) {
+                $meta = IndianMoney::sacDescription((string) $row->sac_code);
+                $row->description = $meta['description'];
+                $row->uqc = $meta['uqc'];
+
+                return $row;
+            });
 
         $gstr1HsnB2b = $gstr1Hsn->where('supply_type', 'B2B')->values();
         $gstr1HsnB2c = $gstr1Hsn->where('supply_type', 'B2C')->values();
@@ -380,6 +401,7 @@ class ReportService
             ->map(function (Advance $adv) use ($mapAdvanceTax, $startDate, $endDate) {
                 $adv = $mapAdvanceTax($adv);
                 $samePeriod = $adv->invoice !== null
+                    && !$adv->invoice->isCancelled()
                     && $adv->invoice->invoice_date >= $startDate
                     && $adv->invoice->invoice_date <= $endDate;
                 $adv->adjusted_same_period = $samePeriod;
@@ -408,7 +430,7 @@ class ReportService
         $gstr1Advances11b = Advance::with(['client', 'gstRate', 'invoice'])
             ->whereNotNull('invoice_id')
             ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
-            ->whereHas('invoice', fn ($q) => $q->whereBetween('invoice_date', [$startDate, $endDate]))
+            ->whereHas('invoice', fn ($q) => $q->active()->whereBetween('invoice_date', [$startDate, $endDate]))
             ->orderBy('date', 'asc')
             ->orderBy('id', 'asc')
             ->get()
@@ -477,11 +499,74 @@ class ReportService
         ];
         $net31a['total_tax'] = round($net31a['igst'] + $net31a['cgst'] + $net31a['sgst'], 2);
 
+        // GSTR-3B Table 4: Eligible Input Tax Credit (ITC) from operational expenses with gst_amount > 0
+        $itcItems = Expense::with(['category', 'paymentMethod'])
+            ->whereBetween('date', [$startDate, $endDate])
+            ->whereHas('category', fn ($q) => $q->where('is_operational', true))
+            ->where('gst_amount', '>', 0)
+            ->orderBy('date', 'asc')
+            ->orderBy('id', 'asc')
+            ->get()
+            ->map(function (Expense $exp) {
+                $gross = round((float) $exp->amount, 2);
+                $gst = round((float) ($exp->gst_amount ?? 0), 2);
+                $taxable = round(max(0.0, $gross - $gst), 2);
+                $gstin = strtoupper(trim((string) ($exp->vendor_gstin ?? '')));
+                $isInterState = $gstin !== '' && IndianMoney::isInterState($gstin);
+                if ($isInterState) {
+                    $igst = $gst;
+                    $cgst = 0.0;
+                    $sgst = 0.0;
+                } else {
+                    $igst = 0.0;
+                    $cgst = round($gst / 2, 2);
+                    $sgst = round($gst - $cgst, 2);
+                }
+
+                return (object) [
+                    'id' => $exp->id,
+                    'date' => $exp->date,
+                    'vendor_name' => $exp->vendor_name ?: ($exp->category?->name ?? 'Vendor'),
+                    'vendor_gstin' => $gstin,
+                    'missing_gstin' => $gstin === '',
+                    'invoice_reference' => $exp->invoice_reference ?: '',
+                    'category_name' => $exp->category?->name ?? '',
+                    'place_of_supply' => $gstin !== '' ? IndianMoney::gstStateName($gstin) : '32-Kerala',
+                    'gross_amount' => $gross,
+                    'taxable_value' => $taxable,
+                    'igst' => $igst,
+                    'cgst' => $cgst,
+                    'sgst' => $sgst,
+                    'total_tax' => $gst,
+                ];
+            });
+
+        $itcSummary = [
+            'count' => $itcItems->count(),
+            'missing_gstin_count' => $itcItems->where('missing_gstin', true)->count(),
+            'taxable' => round((float) $itcItems->sum('taxable_value'), 2),
+            'igst' => round((float) $itcItems->sum('igst'), 2),
+            'cgst' => round((float) $itcItems->sum('cgst'), 2),
+            'sgst' => round((float) $itcItems->sum('sgst'), 2),
+            'total_tax' => round((float) $itcItems->sum('total_tax'), 2),
+            'items' => $itcItems,
+        ];
+
+        $netCashPayable = [
+            'taxable' => $net31a['taxable'],
+            'igst' => round(max(0.0, $net31a['igst'] - $itcSummary['igst']), 2),
+            'cgst' => round(max(0.0, $net31a['cgst'] - $itcSummary['cgst']), 2),
+            'sgst' => round(max(0.0, $net31a['sgst'] - $itcSummary['sgst']), 2),
+            'total_tax' => round(max(0.0, $net31a['total_tax'] - $itcSummary['total_tax']), 2),
+        ];
+
         $gstr3bSummary = [
             'invoices_taxable' => $invTax,
             'advances_11a' => $adv11aTax,
             'advances_11b' => $adv11bTax,
             'net_3_1_a' => $net31a,
+            'itc_4_a' => $itcSummary,
+            'net_cash_payable' => $netCashPayable,
             'nil_exempt_3_1_c' => round(
                 (float) $exemptHsn->sum('taxable_value')
                 + (float) $exempt11a->sum('taxable_value')
@@ -490,23 +575,29 @@ class ReportService
             ),
         ];
 
-        // Table 13: Documents Issued Summary (Tax Invoices & Receipt Vouchers)
-        $invoiceNumbers = Invoice::whereBetween('invoice_date', [$startDate, $endDate])
+        // Table 13: Documents Issued Summary (Tax Invoices & Receipt Vouchers — includes cancelled invoices!)
+        $allPeriodInvoices = Invoice::whereBetween('invoice_date', [$startDate, $endDate])
             ->orderBy('invoice_number', 'asc')
-            ->pluck('invoice_number')
-            ->values()
-            ->all();
+            ->get(['id', 'invoice_number', 'status']);
+        $invoiceNumbers = $allPeriodInvoices->pluck('invoice_number')->values()->all();
+        $invoiceCancelledCount = $allPeriodInvoices->filter(fn (Invoice $i): bool => $i->isCancelled())->count();
 
         $sequenceGaps = [];
+        $subRanges = [];
         $groupedByPrefix = [];
-        foreach ($invoiceNumbers as $num) {
-            if (preg_match('/^(.*?)(\d+)$/', (string) $num, $m)) {
-                $groupedByPrefix[$m[1]][] = ['num' => (int) $m[2], 'len' => strlen($m[2])];
+        foreach ($allPeriodInvoices as $inv) {
+            if (preg_match('/^(.*?)(\d+)$/', (string) $inv->invoice_number, $m)) {
+                $groupedByPrefix[$m[1]][] = [
+                    'num' => (int) $m[2],
+                    'len' => strlen($m[2]),
+                    'serial' => (string) $inv->invoice_number,
+                    'cancelled' => $inv->isCancelled(),
+                ];
             }
         }
         foreach ($groupedByPrefix as $prefix => $entries) {
+            usort($entries, fn ($a, $b) => $a['num'] <=> $b['num']);
             $nums = array_column($entries, 'num');
-            sort($nums);
             $padLen = max(array_column($entries, 'len'));
             $numSet = array_flip($nums);
             $min = $nums[0];
@@ -517,6 +608,44 @@ class ReportService
                         $sequenceGaps[] = $prefix . str_pad((string) $n, $padLen, '0', STR_PAD_LEFT);
                     }
                 }
+            }
+
+            // Build continuous sub-ranges for clean GSTR-1 Table 13 portal entry
+            $current = null;
+            foreach ($entries as $entry) {
+                if ($current === null) {
+                    $current = [
+                        'from_serial' => $entry['serial'],
+                        'to_serial' => $entry['serial'],
+                        'last_num' => $entry['num'],
+                        'total_count' => 1,
+                        'cancelled_count' => $entry['cancelled'] ? 1 : 0,
+                    ];
+                } elseif ($entry['num'] === $current['last_num'] + 1) {
+                    $current['to_serial'] = $entry['serial'];
+                    $current['last_num'] = $entry['num'];
+                    $current['total_count']++;
+                    if ($entry['cancelled']) {
+                        $current['cancelled_count']++;
+                    }
+                } else {
+                    $current['net_issued'] = $current['total_count'] - $current['cancelled_count'];
+                    unset($current['last_num']);
+                    $subRanges[] = (object) $current;
+
+                    $current = [
+                        'from_serial' => $entry['serial'],
+                        'to_serial' => $entry['serial'],
+                        'last_num' => $entry['num'],
+                        'total_count' => 1,
+                        'cancelled_count' => $entry['cancelled'] ? 1 : 0,
+                    ];
+                }
+            }
+            if ($current !== null) {
+                $current['net_issued'] = $current['total_count'] - $current['cancelled_count'];
+                unset($current['last_num']);
+                $subRanges[] = (object) $current;
             }
         }
 
@@ -538,9 +667,10 @@ class ReportService
                 'from_serial' => $invoiceNumbers[0] ?? '-',
                 'to_serial' => $invoiceNumbers !== [] ? end($invoiceNumbers) : '-',
                 'total_count' => count($invoiceNumbers),
-                'cancelled_count' => 0,
-                'net_issued' => count($invoiceNumbers),
+                'cancelled_count' => $invoiceCancelledCount,
+                'net_issued' => max(0, count($invoiceNumbers) - $invoiceCancelledCount),
                 'sequence_gaps' => $sequenceGaps,
+                'sub_ranges' => $subRanges,
             ],
             (object) [
                 'nature' => 'Receipt Vouchers (Booking Advances)',
@@ -550,6 +680,7 @@ class ReportService
                 'cancelled_count' => $rvCancelled,
                 'net_issued' => max(0, count($rvNumbers) - $rvCancelled),
                 'sequence_gaps' => [],
+                'sub_ranges' => [],
             ],
         ];
 
@@ -563,6 +694,7 @@ class ReportService
 
         $isCancelled = fn (Advance $a): bool => ($a->status ?? 'active') === 'cancelled';
         $isInvoicedOnOrBefore = fn (Advance $a, string $asOf): bool => $a->invoice !== null
+            && !$a->invoice->isCancelled()
             && $a->invoice->invoice_date <= $asOf;
 
         $openingAdvances = $allAdvancesUpToEnd->filter(fn (Advance $a): bool => $a->date < $startDate
@@ -573,6 +705,7 @@ class ReportService
             && !$isCancelled($a))->values();
         $adjustedAdvances = $allAdvancesUpToEnd->filter(fn (Advance $a): bool => !$isCancelled($a)
             && $a->invoice !== null
+            && !$a->invoice->isCancelled()
             && $a->invoice->invoice_date >= $startDate
             && $a->invoice->invoice_date <= $endDate)->values();
         $priorCancelledAdvances = collect();
@@ -621,6 +754,101 @@ class ReportService
             'gstr1Documents',
             'advanceRollForward',
             'salesRegister',
+            'itcSummary',
         );
+    }
+
+    /**
+     * Compute Hospitality KPIs (Occupancy %, ADR, RevPAR, Room vs Add-on Revenue) from active invoices.
+     *
+     * @return array<string, int|float>
+     */
+    public function getHospitalityKpis(string $startDate, string $endDate): array
+    {
+        $totalRooms = Room::count();
+        $daysInPeriod = max(1, (int) Carbon::parse($startDate)->diffInDays(Carbon::parse($endDate)) + 1);
+        $availableRoomNights = $totalRooms * $daysInPeriod;
+
+        $roomStats = InvoiceItem::join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+            ->whereBetween('invoices.invoice_date', [$startDate, $endDate])
+            ->where(fn ($q) => $q->whereNull('invoices.status')->orWhere('invoices.status', '!=', 'cancelled'))
+            ->where(fn ($q) => $q->whereNull('invoice_items.item_type')->orWhere('invoice_items.item_type', 'room'))
+            ->whereNotNull('invoice_items.room_id')
+            ->selectRaw('COALESCE(SUM(invoice_items.nights), 0) as nights_sold, COALESCE(SUM(invoice_items.amount), 0) as room_revenue')
+            ->first();
+
+        $addonRevenue = (float) InvoiceItem::join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+            ->whereBetween('invoices.invoice_date', [$startDate, $endDate])
+            ->where(fn ($q) => $q->whereNull('invoices.status')->orWhere('invoices.status', '!=', 'cancelled'))
+            ->where(fn ($q) => $q->where('invoice_items.item_type', 'addon')->orWhereNull('invoice_items.room_id'))
+            ->sum('invoice_items.amount');
+
+        $roomNightsSold = (int) ($roomStats->nights_sold ?? 0);
+        $roomRevenue = round((float) ($roomStats->room_revenue ?? 0), 2);
+        $addonRevenue = round($addonRevenue, 2);
+
+        $occupancyPct = $availableRoomNights > 0 ? round(($roomNightsSold / $availableRoomNights) * 100, 1) : 0.0;
+        $adr = $roomNightsSold > 0 ? round($roomRevenue / $roomNightsSold, 2) : 0.0;
+        $revpar = $availableRoomNights > 0 ? round($roomRevenue / $availableRoomNights, 2) : 0.0;
+
+        return [
+            'total_rooms' => $totalRooms,
+            'days_in_period' => $daysInPeriod,
+            'available_room_nights' => $availableRoomNights,
+            'room_nights_sold' => $roomNightsSold,
+            'room_revenue' => $roomRevenue,
+            'addon_revenue' => $addonRevenue,
+            'occupancy_pct' => $occupancyPct,
+            'adr' => $adr,
+            'revpar' => $revpar,
+        ];
+    }
+
+    /**
+     * Build a multi-month trend series ending in the month of $endDate.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getMonthlyTrend(string $endDate, int $months = 6): array
+    {
+        $endMonth = Carbon::parse($endDate)->startOfMonth();
+        $totalRooms = Room::count();
+        $trend = [];
+
+        for ($i = $months - 1; $i >= 0; $i--) {
+            $mStart = $endMonth->copy()->subMonthsNoOverflow($i)->startOfMonth();
+            $mEnd = $mStart->copy()->endOfMonth();
+            $startStr = $mStart->toDateString();
+            $endStr = $mEnd->toDateString();
+
+            $revenue = (float) Invoice::active()
+                ->whereBetween('invoice_date', [$startStr, $endStr])
+                ->selectRaw('COALESCE(SUM(taxable_amount + COALESCE(adjustment, 0)), 0) as rev')
+                ->value('rev');
+
+            $expenses = (float) Expense::whereBetween('date', [$startStr, $endStr])
+                ->whereHas('category', fn ($q) => $q->where('is_operational', true))
+                ->sum('amount');
+
+            $nightsSold = (int) InvoiceItem::join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+                ->whereBetween('invoices.invoice_date', [$startStr, $endStr])
+                ->where(fn ($q) => $q->whereNull('invoices.status')->orWhere('invoices.status', '!=', 'cancelled'))
+                ->where(fn ($q) => $q->whereNull('invoice_items.item_type')->orWhere('invoice_items.item_type', 'room'))
+                ->whereNotNull('invoice_items.room_id')
+                ->sum('invoice_items.nights');
+
+            $availableNights = $totalRooms * $mStart->daysInMonth;
+
+            $trend[] = [
+                'month' => $mStart->format('Y-m'),
+                'label' => $mStart->format('M Y'),
+                'revenue' => round($revenue, 2),
+                'expenses' => round($expenses, 2),
+                'net_profit' => round($revenue - $expenses, 2),
+                'occupancy_pct' => $availableNights > 0 ? round(($nightsSold / $availableNights) * 100, 1) : 0.0,
+            ];
+        }
+
+        return $trend;
     }
 }

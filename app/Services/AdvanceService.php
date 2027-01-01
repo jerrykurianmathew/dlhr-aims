@@ -12,9 +12,14 @@ use InvalidArgumentException;
 
 class AdvanceService
 {
+    protected PeriodLockService $periodLockService;
+
     public function __construct(
         protected ZohoBooksService $zohoBooksService,
-    ) {}
+        ?PeriodLockService $periodLockService = null,
+    ) {
+        $this->periodLockService = $periodLockService ?? new PeriodLockService();
+    }
 
     /**
      * Generate the next unique receipt voucher number in RV-YYMM-NNNN format using the max sequence for that month.
@@ -80,6 +85,8 @@ class AdvanceService
      */
     public function createAdvance(array $data, bool $autoSyncZoho = true): Advance
     {
+        $this->periodLockService->assertNotLocked($data['date'] ?? null, 'record advance');
+
         $advance = DB::transaction(function () use ($data): Advance {
             $clientId = !empty($data['client_id']) ? (int) $data['client_id'] : null;
             $customerName = trim((string) ($data['customer_name'] ?? ''));
@@ -166,6 +173,8 @@ class AdvanceService
                 throw new InvalidArgumentException('Cannot edit a cancelled advance.');
             }
 
+            $this->periodLockService->assertNotLocked($advance->date, 'edit advance ' . ($advance->receipt_number ?: "#{$advance->id}"));
+
             $clientId = array_key_exists('client_id', $data)
                 ? (!empty($data['client_id']) ? (int) $data['client_id'] : null)
                 : ($advance->client_id ? (int) $advance->client_id : null);
@@ -185,6 +194,7 @@ class AdvanceService
             $date = (array_key_exists('date', $data) && !empty($data['date']))
                 ? $data['date']
                 : $advance->date;
+            $this->periodLockService->assertNotLocked($date, 'move advance ' . ($advance->receipt_number ?: "#{$advance->id}"));
             $bookingDate = array_key_exists('booking_date', $data)
                 ? ($data['booking_date'] ?: null)
                 : $advance->booking_date;
@@ -328,6 +338,8 @@ class AdvanceService
         if (!empty($advance->zoho_applied_at)) {
             throw new InvalidArgumentException('Cannot cancel an advance that has already been applied in Zoho Books.');
         }
+
+        $this->periodLockService->assertNotLocked($advance->date, 'cancel advance ' . ($advance->receipt_number ?: "#{$advance->id}"));
 
         if ($deleteInZoho && !empty($advance->zoho_payment_id)) {
             $this->zohoBooksService->deleteCustomerPayment((string) $advance->zoho_payment_id);

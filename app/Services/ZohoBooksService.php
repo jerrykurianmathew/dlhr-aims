@@ -1023,6 +1023,93 @@ class ZohoBooksService
     }
 
     /**
+     * Non-blocking auto-sync wrapper used when an already-synced expense is edited.
+     */
+    public function tryAutoSyncExpenseUpdate(Expense $expense): void
+    {
+        if (!$this->isAutoSyncEnabled() || empty($expense->zoho_expense_id)) {
+            return;
+        }
+
+        try {
+            $this->updateZohoExpense($expense);
+        } catch (Throwable $e) {
+            Log::warning('Zoho Books auto-sync update failed for expense #' . $expense->id . ': ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Build the Zoho Books payload for an operational expense or owner drawing.
+     *
+     * @return array{0: bool, 1: array<string, mixed>, 2: ExpenseCategory, 3: string}
+     */
+    protected function buildExpensePayload(Expense $expense): array
+    {
+        $expense->loadMissing(['category', 'paymentMethod']);
+
+        if (!$expense->payment_method_id) {
+            throw new RuntimeException('An expense must select a Payment Method account before syncing to Zoho Books.');
+        }
+
+        [$paidThroughAccountId] = $this->resolvePaymentAccountAndMode((int) $expense->payment_method_id);
+
+        $category = $expense->category;
+        if (!$category) {
+            throw new RuntimeException("Expense category #{$expense->expense_category_id} not found.");
+        }
+
+        if (empty($category->zoho_account_id)) {
+            $this->attemptLazyMetadataMap('expense');
+            $category->refresh();
+        }
+
+        if (empty($category->zoho_account_id)) {
+            throw new RuntimeException("Expense category '{$category->name}' is not mapped to a Zoho Books account. Map it in Settings -> Zoho Books.");
+        }
+
+        $mappedAccount = collect($this->getCachedExpenseAccounts())
+            ->firstWhere('account_id', (string) $category->zoho_account_id);
+        $mappedType = strtolower((string) ($mappedAccount['account_type'] ?? ''));
+        $isOwnerDrawing = !$category->is_operational || $mappedType === 'equity';
+
+        $refSource = trim((string) ($expense->utr_number ?: ($expense->invoice_reference ?: '')));
+        $reference = Str::limit($refSource !== '' ? $refSource : (($isOwnerDrawing ? 'DRAW-' : 'EXP-') . $expense->id), 100, '');
+
+        $descParts = array_filter([
+            trim((string) ($expense->notes ?: $category->name)),
+            !empty($expense->vendor_name) ? 'Vendor: ' . trim((string) $expense->vendor_name) : null,
+            !empty($expense->vendor_gstin) ? 'GSTIN: ' . trim((string) $expense->vendor_gstin) : null,
+            !empty($expense->invoice_reference) ? 'Bill: ' . trim((string) $expense->invoice_reference) : null,
+            (float) ($expense->gst_amount ?? 0) > 0 ? 'Input GST: ₹' . number_format((float) $expense->gst_amount, 2) : null,
+        ]);
+        $description = Str::limit(implode(' | ', $descParts), 500, '');
+
+        if ($isOwnerDrawing) {
+            $payload = [
+                'transaction_type' => 'owner_drawings',
+                'from_account_id' => $paidThroughAccountId,
+                'to_account_id' => (string) $category->zoho_account_id,
+                'amount' => round((float) $expense->amount, 2),
+                'date' => $expense->date,
+                'reference_number' => $reference,
+                'description' => $description,
+            ];
+        } else {
+            $payload = [
+                'account_id' => (string) $category->zoho_account_id,
+                'paid_through_account_id' => $paidThroughAccountId,
+                'amount' => round((float) $expense->amount, 2),
+                'date' => $expense->date,
+                'reference_number' => $reference,
+                'description' => $description,
+                'is_billable' => false,
+            ];
+        }
+
+        return [$isOwnerDrawing, $payload, $category, $paidThroughAccountId];
+    }
+
+    /**
      * Idempotently sync an operational expense (POST /expenses) or Owner Drawing (POST /banktransactions).
      */
     public function syncExpense(Expense $expense): Expense
@@ -1034,44 +1121,9 @@ class ZohoBooksService
         $expense->load(['category', 'paymentMethod']);
 
         try {
-            if (!$expense->payment_method_id) {
-                throw new RuntimeException('An expense must select a Payment Method account before syncing to Zoho Books.');
-            }
-
-            [$paidThroughAccountId] = $this->resolvePaymentAccountAndMode((int) $expense->payment_method_id);
-
-            $category = $expense->category;
-            if (!$category) {
-                throw new RuntimeException("Expense category #{$expense->expense_category_id} not found.");
-            }
-
-            if (empty($category->zoho_account_id)) {
-                $this->attemptLazyMetadataMap('expense');
-                $category->refresh();
-            }
-
-            if (empty($category->zoho_account_id)) {
-                throw new RuntimeException("Expense category '{$category->name}' is not mapped to a Zoho Books account. Map it in Settings -> Zoho Books.");
-            }
-
-            $mappedAccount = collect($this->getCachedExpenseAccounts())
-                ->firstWhere('account_id', (string) $category->zoho_account_id);
-            $mappedType = strtolower((string) ($mappedAccount['account_type'] ?? ''));
-            $isOwnerDrawing = !$category->is_operational || $mappedType === 'equity';
-
-            $reference = Str::limit(trim((string) ($expense->utr_number ?: (($isOwnerDrawing ? 'DRAW-' : 'EXP-') . $expense->id))), 100, '');
-            $description = Str::limit(trim((string) ($expense->notes ?: $category->name)), 500, '');
+            [$isOwnerDrawing, $payload, $category, $paidThroughAccountId] = $this->buildExpensePayload($expense);
 
             if ($isOwnerDrawing) {
-                $payload = [
-                    'transaction_type' => 'owner_drawings',
-                    'from_account_id' => $paidThroughAccountId,
-                    'to_account_id' => (string) $category->zoho_account_id,
-                    'amount' => round((float) $expense->amount, 2),
-                    'date' => $expense->date,
-                    'reference_number' => $reference,
-                    'description' => $description,
-                ];
                 $created = $this->request('POST', 'banktransactions', [], $payload);
                 $zohoId = (string) ($created['banktransaction']['transaction_id'] ?? $created['transaction']['transaction_id'] ?? '');
                 if ($zohoId === '') {
@@ -1079,15 +1131,6 @@ class ZohoBooksService
                 }
                 $syncType = 'owner_drawings';
             } else {
-                $payload = [
-                    'account_id' => (string) $category->zoho_account_id,
-                    'paid_through_account_id' => $paidThroughAccountId,
-                    'amount' => round((float) $expense->amount, 2),
-                    'date' => $expense->date,
-                    'reference_number' => $reference,
-                    'description' => $description,
-                    'is_billable' => false,
-                ];
                 $created = $this->request('POST', 'expenses', [], $payload);
                 $zohoId = (string) ($created['expense']['expense_id'] ?? '');
                 if ($zohoId === '') {
@@ -1157,10 +1200,89 @@ class ZohoBooksService
     }
 
     /**
+     * Push updates for an already-synced operational expense or owner drawing to Zoho Books.
+     */
+    public function updateZohoExpense(Expense $expense): Expense
+    {
+        $zohoId = (string) ($expense->zoho_expense_id ?? '');
+        if ($zohoId === '') {
+            throw new RuntimeException("Expense #{$expense->id} is not linked to a Zoho Books record yet.");
+        }
+
+        $expense->load(['category', 'paymentMethod']);
+
+        try {
+            [$isOwnerDrawing, $payload, $category] = $this->buildExpensePayload($expense);
+            $existingType = (string) ($expense->zoho_sync_type ?: 'expense');
+
+            if (($existingType === 'owner_drawings') !== $isOwnerDrawing) {
+                throw new RuntimeException('Cannot switch between Operational Expense and Owner Drawing on an already-synced Zoho Books record. Clear the Zoho link first if you need to re-sync under the other type.');
+            }
+
+            if ($isOwnerDrawing) {
+                $this->request('PUT', "banktransactions/{$zohoId}", [], $payload);
+            } else {
+                $this->request('PUT', "expenses/{$zohoId}", [], $payload);
+            }
+
+            $expense->update([
+                'zoho_synced_at' => now(),
+                'zoho_sync_error' => null,
+            ]);
+
+            EventLog::record(
+                'zoho',
+                'success',
+                $isOwnerDrawing ? 'zoho.drawing.updated' : 'zoho.expense.updated',
+                sprintf(
+                    'Updated %s Expense #%d (%s, ₹%s) in Zoho Books (%s).',
+                    $isOwnerDrawing ? 'Owner Drawing' : 'operational',
+                    $expense->id,
+                    $category->name,
+                    number_format((float) $expense->amount, 2),
+                    $zohoId
+                ),
+                'expense',
+                $expense->id,
+                "Expense #{$expense->id} ({$category->name})",
+                [
+                    'zoho_expense_id' => $zohoId,
+                    'zoho_sync_type' => $existingType,
+                    'amount' => round((float) $expense->amount, 2),
+                    'date' => $expense->date,
+                ]
+            );
+
+            return $expense->fresh(['category', 'paymentMethod']);
+        } catch (Throwable $e) {
+            $expense->update([
+                'zoho_sync_error' => Str::limit($e->getMessage(), 1000),
+            ]);
+
+            $isDrawing = $expense->category && !$expense->category->is_operational;
+            EventLog::record(
+                'zoho',
+                'error',
+                $isDrawing ? 'zoho.drawing.update_failed' : 'zoho.expense.update_failed',
+                $e->getMessage(),
+                'expense',
+                $expense->id,
+                "Expense #{$expense->id} (" . ($expense->category?->name ?? 'Unknown') . ')'
+            );
+
+            throw $e;
+        }
+    }
+
+    /**
      * Idempotently sync an AIMS invoice and all unsynced initial, split, and subsequent payments to Zoho Books.
      */
     public function syncInvoice(Invoice $invoice, bool $updateExisting = false): Invoice
     {
+        if ($invoice->isCancelled()) {
+            throw new RuntimeException("Cannot sync cancelled invoice {$invoice->invoice_number} to Zoho Books.");
+        }
+
         $invoice->loadMissing(['client', 'items.room', 'items.gstRate']);
         $invoice->load(['payments.account', 'advances.gstRate', 'advances.client', 'advances.paymentMethod', 'advances.rooms']);
         $didSyncWork = false;
@@ -1580,13 +1702,14 @@ class ZohoBooksService
     ): array {
         $lineItems = [];
         foreach (array_values($invoice->items->all()) as $idx => $item) {
-            $roomNumber = $item->room?->room_number ?? 'N/A';
-            $roomType = $item->room?->room_type;
+            $lineName = $item->isAddon()
+                ? ($item->description ?: 'Additional Charge')
+                : ('Room ' . ($item->room?->room_number ?? 'N/A') . ($item->room?->room_type ? " ({$item->room->room_type})" : ''));
             $line = [
-                'name' => 'Room ' . $roomNumber . ($roomType ? " ({$roomType})" : ''),
+                'name' => $lineName,
                 'rate' => round((float) $item->base_rate, 2),
                 'quantity' => (int) $item->nights,
-                'hsn_or_sac' => '996311',
+                'hsn_or_sac' => (string) ($item->sac_code ?: '996311'),
             ];
 
             $existingLineId = $existingZohoLineItems[$idx]['line_item_id'] ?? null;
@@ -1797,6 +1920,25 @@ class ZohoBooksService
     }
 
     /**
+     * Void an invoice in Zoho Books (keeps serial number for audit trail without deleting).
+     */
+    public function voidInvoice(string $zohoInvoiceId): void
+    {
+        $this->request('POST', "invoices/{$zohoInvoiceId}/status/void");
+
+        EventLog::record(
+            'zoho',
+            'warning',
+            'zoho.invoice.voided',
+            "Voided invoice {$zohoInvoiceId} in Zoho Books.",
+            'zoho_invoice',
+            null,
+            $zohoInvoiceId,
+            ['zoho_invoice_id' => $zohoInvoiceId]
+        );
+    }
+
+    /**
      * Delete a customer payment / advance in Zoho Books (only call after explicit user confirmation).
      */
     public function deleteCustomerPayment(string $zohoPaymentId): void
@@ -1887,6 +2029,7 @@ class ZohoBooksService
     public function reconcileMonth(string $startDate, string $endDate): array
     {
         $aimsInvoices = Invoice::with(['client', 'advances'])
+            ->active()
             ->whereBetween('invoice_date', [$startDate, $endDate])
             ->orderBy('invoice_date')
             ->get();
@@ -1922,7 +2065,7 @@ class ZohoBooksService
             ->where(function ($q) {
                 $q->whereNull('status')->orWhere('status', '!=', 'cancelled');
             })
-            ->whereHas('invoice', fn ($q) => $q->whereBetween('invoice_date', [$startDate, $endDate]))
+            ->whereHas('invoice', fn ($q) => $q->active()->whereBetween('invoice_date', [$startDate, $endDate]))
             ->sum('gst_amount'), 2);
         $aimsNetGst = round(max(0.0, $aimsInvoiceGst + $aimsAdvGstReceived - $aimsAdvGstAdjusted), 2);
 
@@ -2087,7 +2230,7 @@ class ZohoBooksService
 
         // 2. Sync pending/errored invoices
         if ($remaining > 0) {
-            $pendingInvoices = Invoice::whereDate('invoice_date', '>=', $cutoff)
+            $pendingInvoices = Invoice::active()->whereDate('invoice_date', '>=', $cutoff)
                 ->when($endDate !== null, fn ($q) => $q->whereDate('invoice_date', '<=', $endDate))
                 ->where(function ($q) {
                     $q->whereNull('zoho_invoice_id')

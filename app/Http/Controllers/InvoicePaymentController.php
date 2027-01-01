@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Services\InvoiceService;
+use App\Services\PeriodLockService;
 use App\Services\ZohoBooksService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ class InvoicePaymentController extends Controller
     public function __construct(
         protected InvoiceService $invoiceService,
         protected ZohoBooksService $zohoBooksService,
+        protected PeriodLockService $periodLockService,
     ) {}
 
     public function store(Request $request, Invoice $invoice)
@@ -42,6 +44,12 @@ class InvoicePaymentController extends Controller
         // Ensure the payment belongs to the invoice
         if ($payment->invoice_id !== $invoice->id) {
             abort(403);
+        }
+
+        try {
+            $this->periodLockService->assertNotLocked($payment->payment_date, 'delete payment on invoice ' . $invoice->invoice_number);
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['payment' => $e->getMessage()]);
         }
 
         $deleteInZoho = $request->boolean('delete_in_zoho');

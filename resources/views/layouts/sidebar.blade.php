@@ -78,6 +78,14 @@
             <span style="position:relative; font-size:13px; font-weight:500">Room Calendar</span>
         </a>
 
+        <a href="{{ route('account-transfers.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+            @if(request()->routeIs('account-transfers.*'))
+                <div style="position:absolute; inset:0; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px"></div>
+                <div style="position:absolute; left:0; top:6px; bottom:6px; width:2px; background:var(--accent)"></div>
+            @endif
+            <span style="position:relative; font-size:13px; font-weight:500">Cash &amp; Bank Transfers</span>
+        </a>
+
         <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted); padding:16px 10px 6px">Records</div>
 
         <a href="{{ route('clients.index') }}" style="position:relative; padding:8px 10px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; border-radius:2px; text-decoration:none; color:inherit" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">

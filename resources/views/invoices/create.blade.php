@@ -20,8 +20,8 @@
                         
                         <div class="flex flex-col md:flex-row gap-4">
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
-                                <label style="font-size:12px; font-weight:500">Invoice Number</label>
-                                <input type="text" name="invoice_number" value="{{ $invoiceNumber }}" readonly style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-muted)">
+                                <label style="font-size:12px; font-weight:500">Invoice Number <span style="font-size:10.5px; color:var(--text-muted); font-weight:400">(auto-updates by month)</span></label>
+                                <input type="text" name="invoice_number" x-model="invoice_number" readonly style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-muted); font-family:'IBM Plex Mono',monospace">
                             </div>
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                                 <label style="font-size:12px; font-weight:500">Invoice Date *</label>
@@ -79,31 +79,48 @@
                     </div>
 
                     <div style="border:1px solid var(--border-color); background:var(--bg-card)">
-                        <div style="padding:16px 24px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center">
+                        <div style="padding:16px 24px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px">
                             <div style="font-size:14px; font-weight:600">Line Items</div>
-                            <button type="button" @click="addItem" style="padding:4px 10px; background:var(--text-main); color:var(--bg-card); font-size:11px; font-weight:500; cursor:pointer; border:none; border-radius:2px">Add Room</button>
+                            <div style="display:flex; gap:8px">
+                                <button type="button" @click="addAddonItem" style="padding:4px 10px; background:var(--bg-app); color:var(--text-main); border:1px solid var(--border-color); font-size:11px; font-weight:500; cursor:pointer; border-radius:2px">+ Add Charge / Extra</button>
+                                <button type="button" @click="addItem" style="padding:4px 10px; background:var(--text-main); color:var(--bg-card); font-size:11px; font-weight:500; cursor:pointer; border:none; border-radius:2px">+ Add Room</button>
+                            </div>
                         </div>
+                        <datalist id="addon-presets">
+                            @foreach(\App\Support\IndianMoney::ADDON_PRESETS as $preset)
+                                <option value="{{ $preset['description'] }}">SAC {{ $preset['sac_code'] }}</option>
+                            @endforeach
+                        </datalist>
                         
                         <div style="padding:24px; display:flex; flex-direction:column; gap:20px">
                             <template x-for="(item, index) in items" :key="index">
                                 <div style="display:flex; flex-direction:column; gap:12px; padding:16px; border:1px dashed oklch(0.28 0.02 60 / 0.3); border-radius:4px; position:relative">
+                                    <input type="hidden" :name="'items['+index+'][item_type]'" :value="item.item_type || 'room'">
                                     <button type="button" @click="removeItem(index)" style="position:absolute; top:12px; right:12px; background:transparent; border:none; color:oklch(0.6 0.15 20); font-size:18px; cursor:pointer; line-height:1" title="Remove">&times;</button>
                                     
                                     <div class="flex flex-col md:flex-row gap-3 md:items-end w-full">
-                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1">
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1" x-show="(item.item_type || 'room') === 'room'">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Room *</label>
-                                            <select x-model="item.room_id" :name="'items['+index+'][room_id]'" @change="updateBaseRate(index, $event.target.value)" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
+                                            <select x-model="item.room_id" :name="'items['+index+'][room_id]'" :disabled="(item.item_type || 'room') !== 'room'" :required="(item.item_type || 'room') === 'room'" @change="updateBaseRate(index, $event.target.value)" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
                                                 <option value="">Select room</option>
                                                 @foreach($rooms as $room)
                                                     <option value="{{ $room->id }}" data-rate="{{ $room->base_rate }}">Room {{ $room->room_number }} ({{ $room->room_type }})</option>
                                                 @endforeach
                                             </select>
                                         </div>
-                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1">
-                                            <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Nights *</label>
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1.5" x-show="item.item_type === 'addon'">
+                                            <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Charge Description *</label>
+                                            <input type="text" list="addon-presets" x-model="item.description" :name="'items['+index+'][description]'" :disabled="item.item_type !== 'addon'" :required="item.item_type === 'addon'" @input="applyAddonPreset(index, $event.target.value)" placeholder="e.g. Extra Bed, Campfire, Breakfast" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
+                                        </div>
+                                        <div style="display:flex; flex-direction:column; gap:4px; width:105px" x-show="item.item_type === 'addon'">
+                                            <label style="font-size:11px; font-weight:500; color:var(--text-muted)">SAC Code</label>
+                                            <input type="text" x-model="item.sac_code" :name="'items['+index+'][sac_code]'" :disabled="item.item_type !== 'addon'" placeholder="996311" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; font-family:'IBM Plex Mono',monospace; background:var(--bg-card); width:100%">
+                                        </div>
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:0.7">
+                                            <label style="font-size:11px; font-weight:500; color:var(--text-muted)" x-text="item.item_type === 'addon' ? 'Qty *' : 'Nights *'"></label>
                                             <input type="number" min="1" x-model="item.nights" :name="'items['+index+'][nights]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
                                         </div>
-                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1">
+                                        <div style="display:flex; flex-direction:column; gap:4px; flex:0.9">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Rate (₹) *</label>
                                             <input type="number" step="0.01" min="0" x-model="item.base_rate" :name="'items['+index+'][base_rate]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
                                         </div>
@@ -305,13 +322,17 @@
         window.unconsumedAdvancesMap = @json($unconsumedAdvances);
         window.prefillAdvance = @json($prefillAdvance ?? null);
         window.clientGstMap = @json($clients->mapWithKeys(fn ($c) => [(string) $c->id => (string) ($c->gst_number ?? '')]));
+        window.addonPresets = @json(\App\Support\IndianMoney::ADDON_PRESETS);
 
         function invoiceBuilder() {
             const pf = window.prefillAdvance;
             const defaultGstId = '{{ $gstRates->first()->id ?? "" }}';
             const initialItems = (pf && pf.rooms && pf.rooms.length > 0)
                 ? pf.rooms.map(r => ({
+                    item_type: 'room',
                     room_id: String(r.room_id),
+                    description: '',
+                    sac_code: '996311',
                     nights: r.nights || 1,
                     base_rate: r.base_rate || 0,
                     discount_type: 'fixed',
@@ -322,9 +343,11 @@
                     sgst: 0,
                     total: 0
                 }))
-                : [{ room_id: '', nights: 1, base_rate: 0, discount_type: 'fixed', discount_value: 0, amount: 0, gst_rate_id: defaultGstId, cgst: 0, sgst: 0, total: 0 }];
+                : [{ item_type: 'room', room_id: '', description: '', sac_code: '996311', nights: 1, base_rate: 0, discount_type: 'fixed', discount_value: 0, amount: 0, gst_rate_id: defaultGstId, cgst: 0, sgst: 0, total: 0 }];
 
             return {
+                invoice_number: @js(old('invoice_number', $invoiceNumber)),
+                lastNumberYm: '{{ \Carbon\Carbon::parse(old('invoice_date', date('Y-m-d')))->format('ym') }}',
                 clientMode: pf ? (pf.client_id ? 'select' : 'custom') : '{{ old('client_name') ? 'custom' : 'select' }}',
                 selectedClientId: pf && pf.client_id ? String(pf.client_id) : '{{ old('client_id', '') }}',
                 customClientName: pf && !pf.client_id ? (pf.customer_name || '') : @js(old('client_name', '')),
@@ -356,6 +379,16 @@
                         if (!this.paymentDateManuallyEdited) {
                             this.payment_date = value;
                         }
+                        if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+                            const ym = value.slice(2, 4) + value.slice(5, 7);
+                            if (ym !== this.lastNumberYm) {
+                                this.lastNumberYm = ym;
+                                fetch(`{{ route('invoices.next-number') }}?date=${encodeURIComponent(value)}`)
+                                    .then(r => r.ok ? r.json() : null)
+                                    .then(d => { if (d && d.invoice_number) this.invoice_number = d.invoice_number; })
+                                    .catch(() => {});
+                            }
+                        }
                     });
                     this.fetchAdvances();
                     this.calculateTotals();
@@ -375,8 +408,20 @@
                 },
 
                 addItem() {
-                    this.items.push({ room_id: '', nights: 1, base_rate: 0, discount_type: 'fixed', discount_value: 0, gst_rate_id: '{{ $gstRates->first()->id ?? "" }}' });
+                    this.items.push({ item_type: 'room', room_id: '', description: '', sac_code: '996311', nights: 1, base_rate: 0, discount_type: 'fixed', discount_value: 0, gst_rate_id: '{{ $gstRates->first()->id ?? "" }}' });
                     this.calculateTotals();
+                },
+
+                addAddonItem() {
+                    this.items.push({ item_type: 'addon', room_id: '', description: '', sac_code: '996311', nights: 1, base_rate: 0, discount_type: 'fixed', discount_value: 0, gst_rate_id: '{{ $gstRates->first()->id ?? "" }}' });
+                    this.calculateTotals();
+                },
+
+                applyAddonPreset(index, val) {
+                    const match = (window.addonPresets || []).find(p => p.description === val);
+                    if (match) {
+                        this.items[index].sac_code = match.sac_code;
+                    }
                 },
 
                 removeItem(index) {

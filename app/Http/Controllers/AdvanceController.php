@@ -9,6 +9,7 @@ use App\Models\GstRate;
 use App\Models\Room;
 use App\Services\AdvanceService;
 use App\Services\BookingOverlapService;
+use App\Services\PeriodLockService;
 use App\Services\ZohoBooksService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ class AdvanceController extends Controller
         protected AdvanceService $advanceService,
         protected BookingOverlapService $bookingOverlapService,
         protected ZohoBooksService $zohoBooksService,
+        protected PeriodLockService $periodLockService,
     ) {}
 
     public function index(Request $request)
@@ -29,6 +31,7 @@ class AdvanceController extends Controller
         $direction = strtolower($request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
         $search = trim((string) $request->query('search', ''));
         $statusFilter = trim((string) $request->query('status', ''));
+        $sourceFilter = trim((string) $request->query('source', ''));
 
         $query = Advance::with(['rooms', 'room', 'paymentMethod', 'client', 'gstRate', 'invoice']);
 
@@ -51,6 +54,12 @@ class AdvanceController extends Controller
             default => null,
         };
 
+        if ($sourceFilter === '__unspecified') {
+            $query->where(fn ($q) => $q->whereNull('source')->orWhere('source', ''));
+        } elseif ($sourceFilter !== '') {
+            $query->where('source', $sourceFilter);
+        }
+
         switch ($sort) {
             case 'booking_date':
                 $query->orderBy('booking_date', $direction)->orderBy('advances.id', $direction);
@@ -70,7 +79,7 @@ class AdvanceController extends Controller
         $advances = $query->paginate(20)->withQueryString();
         $zohoConfigured = $this->zohoBooksService->isConfigured();
 
-        return view('advances.index', compact('advances', 'zohoConfigured', 'search', 'statusFilter'));
+        return view('advances.index', compact('advances', 'zohoConfigured', 'search', 'statusFilter', 'sourceFilter'));
     }
 
     public function create()
@@ -115,7 +124,11 @@ class AdvanceController extends Controller
             }
         }
 
-        $this->advanceService->createAdvance($validated);
+        try {
+            $this->advanceService->createAdvance($validated);
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['date' => $e->getMessage()]);
+        }
 
         return redirect()->route('advances.index')->with('success', 'Advance recorded successfully.');
     }
@@ -200,6 +213,12 @@ class AdvanceController extends Controller
 
     public function destroy(Request $request, Advance $advance)
     {
+        try {
+            $this->periodLockService->assertNotLocked($advance->date, 'delete advance ' . ($advance->receipt_number ?: "#{$advance->id}"));
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['advance' => $e->getMessage()]);
+        }
+
         $deleteInZoho = $request->boolean('delete_in_zoho');
         $hadZoho = !empty($advance->zoho_payment_id);
         $zohoId = (string) ($advance->zoho_payment_id ?? '');
@@ -225,6 +244,14 @@ class AdvanceController extends Controller
     public function bulkDelete(Request $request)
     {
         $request->validate(['ids' => 'required|array']);
+        $advances = Advance::whereIn('id', $request->ids)->get();
+        try {
+            foreach ($advances as $adv) {
+                $this->periodLockService->assertNotLocked($adv->date, 'delete advance ' . ($adv->receipt_number ?: "#{$adv->id}"));
+            }
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['advance' => $e->getMessage()]);
+        }
         Advance::whereIn('id', $request->ids)->delete();
 
         return redirect()->route('advances.index')->with('success', 'Selected advances deleted successfully.');

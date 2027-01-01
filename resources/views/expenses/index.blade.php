@@ -78,10 +78,16 @@
                             @endif
                         </td>
                         <td style="padding:12px 16px; max-width:300px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis">
-                            {{ $expense->notes ?? '-' }}
+                            @if($expense->vendor_name)
+                                <div style="font-weight:500; font-size:12.5px">{{ $expense->vendor_name }}@if($expense->invoice_reference) <span style="font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--text-muted)">({{ $expense->invoice_reference }})</span>@endif</div>
+                            @endif
+                            <div>{{ $expense->notes ?? ($expense->vendor_name ? '' : '-') }}</div>
                         </td>
                         <td style="padding:12px 16px; text-align:right; font-weight:500; font-variant-numeric:tabular-nums">
-                            ₹{{ number_format($expense->amount, 2) }}
+                            <div>₹{{ number_format($expense->amount, 2) }}</div>
+                            @if((float) ($expense->gst_amount ?? 0) > 0)
+                                <div style="font-size:10.5px; color:oklch(0.4 0.12 240); font-weight:600">ITC ₹{{ number_format($expense->gst_amount, 2) }}</div>
+                            @endif
                         </td>
                         <td style="padding:12px 16px; white-space:nowrap">
                             @if(!empty($expense->zoho_expense_id))

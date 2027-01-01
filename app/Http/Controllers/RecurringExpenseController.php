@@ -8,6 +8,7 @@ use App\Models\RecurringExpense;
 use App\Services\ExpenseService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 
 class RecurringExpenseController extends Controller
 {
@@ -71,17 +72,69 @@ class RecurringExpenseController extends Controller
             ->day(min(28, max(1, (int) $recurringExpense->day_of_month)))
             ->toDateString();
 
-        $this->expenseService->createExpense([
-            'date' => $date,
-            'expense_category_id' => $recurringExpense->expense_category_id,
-            'amount' => (float) $recurringExpense->amount,
-            'payment_method_id' => $recurringExpense->payment_method_id,
-            'notes' => trim($recurringExpense->name . ($recurringExpense->notes ? ' — ' . $recurringExpense->notes : '')),
-        ], $request->user());
+        try {
+            $this->expenseService->createExpense([
+                'date' => $date,
+                'expense_category_id' => $recurringExpense->expense_category_id,
+                'amount' => (float) $recurringExpense->amount,
+                'payment_method_id' => $recurringExpense->payment_method_id,
+                'notes' => trim($recurringExpense->name . ($recurringExpense->notes ? ' — ' . $recurringExpense->notes : '')),
+            ], $request->user());
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['recurring' => $e->getMessage()]);
+        }
 
         $recurringExpense->update(['last_logged_month' => $month]);
 
         return back()->with('success', "Logged '{$recurringExpense->name}' (₹" . number_format((float) $recurringExpense->amount, 2) . ") for {$date}.");
+    }
+
+    public function logAllDue(Request $request)
+    {
+        $isAdmin = auth()->user()?->isAdmin() ?? false;
+        $today = Carbon::today();
+        $month = $today->format('Y-m');
+
+        $dueTemplates = RecurringExpense::with('category')
+            ->where('is_active', true)
+            ->where('day_of_month', '<=', $today->day)
+            ->where(fn ($q) => $q->whereNull('last_logged_month')->orWhere('last_logged_month', '!=', $month))
+            ->when(!$isAdmin, fn ($q) => $q->whereHas('category', fn ($cq) => $cq->where('is_operational', true)))
+            ->orderBy('day_of_month')
+            ->get();
+
+        if ($dueTemplates->isEmpty()) {
+            return back()->with('success', 'No due recurring expenses remain for ' . $today->format('F Y') . '.');
+        }
+
+        $logged = 0;
+        $errors = [];
+        foreach ($dueTemplates as $template) {
+            $date = Carbon::createFromFormat('Y-m', $month)
+                ->day(min(28, max(1, (int) $template->day_of_month)))
+                ->toDateString();
+
+            try {
+                $this->expenseService->createExpense([
+                    'date' => $date,
+                    'expense_category_id' => $template->expense_category_id,
+                    'amount' => (float) $template->amount,
+                    'payment_method_id' => $template->payment_method_id,
+                    'notes' => trim($template->name . ($template->notes ? ' — ' . $template->notes : '')),
+                ], $request->user());
+                $template->update(['last_logged_month' => $month]);
+                $logged++;
+            } catch (InvalidArgumentException $e) {
+                $errors[] = "{$template->name}: {$e->getMessage()}";
+            }
+        }
+
+        $resp = back()->with('success', "Logged {$logged} due recurring expense(s) for " . $today->format('F Y') . '.');
+        if ($errors !== []) {
+            $resp = $resp->withErrors(['recurring' => implode(' | ', $errors)]);
+        }
+
+        return $resp;
     }
 
     public function destroy(RecurringExpense $recurringExpense)

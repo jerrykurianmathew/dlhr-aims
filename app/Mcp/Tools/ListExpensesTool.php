@@ -82,18 +82,7 @@ class ListExpensesTool extends AimsTool
 
         return $this->jsonResponse([
             'count' => $expenses->count(),
-            'expenses' => $expenses->map(fn (Expense $expense) => [
-                'id' => $expense->id,
-                'date' => $expense->date,
-                'category_id' => $expense->expense_category_id,
-                'category' => $expense->category?->name,
-                'is_operational' => $expense->category ? (bool) $expense->category->is_operational : true,
-                'amount' => round((float) $expense->amount, 2),
-                'payment_method_id' => $expense->payment_method_id,
-                'payment_method' => $expense->paymentMethod?->name,
-                'utr_number' => $expense->utr_number,
-                'notes' => $expense->notes,
-            ])->values()->all(),
+            'expenses' => $expenses->map(fn (Expense $expense) => $this->serializeExpense($expense))->values()->all(),
         ]);
     }
 }

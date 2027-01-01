@@ -8,6 +8,7 @@ use App\Models\Room;
 use App\Models\GstRate;
 use App\Models\Account;
 use App\Services\InvoiceService;
+use App\Services\PeriodLockService;
 use App\Services\ZohoBooksService;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -18,6 +19,7 @@ class InvoiceController extends Controller
     public function __construct(
         protected InvoiceService $invoiceService,
         protected ZohoBooksService $zohoBooksService,
+        protected PeriodLockService $periodLockService,
     ) {}
     public function index(Request $request)
     {
@@ -25,6 +27,7 @@ class InvoiceController extends Controller
         $direction = strtolower($request->query('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
         $search = trim((string) $request->query('search', ''));
         $statusFilter = trim((string) $request->query('status', ''));
+        $sourceFilter = trim((string) $request->query('source', ''));
         $zohoStatus = trim((string) $request->query('zoho_status', ''));
         $startDate = trim((string) $request->query('start_date', ''));
         $endDate = trim((string) $request->query('end_date', ''));
@@ -41,10 +44,17 @@ class InvoiceController extends Controller
         }
 
         match ($statusFilter) {
-            'paid' => $query->where('balance_due', '<=', 0.009),
-            'unpaid' => $query->where('balance_due', '>', 0.009),
+            'paid' => $query->active()->where('balance_due', '<=', 0.009),
+            'unpaid' => $query->active()->where('balance_due', '>', 0.009),
+            'cancelled' => $query->where('status', 'cancelled'),
             default => null,
         };
+
+        if ($sourceFilter === '__unspecified') {
+            $query->where(fn ($q) => $q->whereNull('source')->orWhere('source', ''));
+        } elseif ($sourceFilter !== '') {
+            $query->where('source', $sourceFilter);
+        }
 
         match ($zohoStatus) {
             'synced' => $query->whereNotNull('zoho_invoice_id')->whereNull('zoho_sync_error'),
@@ -82,7 +92,18 @@ class InvoiceController extends Controller
         }
 
         $invoices = $query->paginate(20)->withQueryString();
-        return view('invoices.index', compact('invoices', 'search', 'statusFilter', 'zohoStatus', 'startDate', 'endDate'));
+        return view('invoices.index', compact('invoices', 'search', 'statusFilter', 'sourceFilter', 'zohoStatus', 'startDate', 'endDate'));
+    }
+
+    public function nextNumber(Request $request)
+    {
+        $validated = $request->validate([
+            'date' => 'nullable|date_format:Y-m-d',
+        ]);
+
+        return response()->json([
+            'invoice_number' => $this->invoiceService->generateNextInvoiceNumber($validated['date'] ?? null),
+        ]);
     }
 
 
@@ -166,7 +187,10 @@ class InvoiceController extends Controller
             'customer_notes' => 'nullable|string',
             'source' => 'nullable|string|max:40',
             'items' => 'required|array|min:1',
-            'items.*.room_id' => 'required|exists:rooms,id',
+            'items.*.item_type' => 'nullable|in:room,addon',
+            'items.*.room_id' => 'nullable|exists:rooms,id',
+            'items.*.description' => 'nullable|string|max:255',
+            'items.*.sac_code' => 'nullable|string|max:20',
             'items.*.nights' => 'required|integer|min:1',
             'items.*.base_rate' => 'required|numeric|min:0',
             'items.*.gst_rate_id' => 'required|exists:gst_rates,id',
@@ -200,6 +224,10 @@ class InvoiceController extends Controller
 
     public function edit(Invoice $invoice)
     {
+        if ($invoice->isCancelled()) {
+            return redirect()->route('invoices.show', $invoice)->withErrors(['invoice' => 'Cancelled invoices cannot be edited.']);
+        }
+
         $invoice->load(['items']);
         $clients = Client::all();
         $rooms = Room::all();
@@ -244,7 +272,10 @@ class InvoiceController extends Controller
             'customer_notes' => 'nullable|string',
             'source' => 'nullable|string|max:40',
             'items' => 'required|array|min:1',
-            'items.*.room_id' => 'required|exists:rooms,id',
+            'items.*.item_type' => 'nullable|in:room,addon',
+            'items.*.room_id' => 'nullable|exists:rooms,id',
+            'items.*.description' => 'nullable|string|max:255',
+            'items.*.sac_code' => 'nullable|string|max:20',
             'items.*.nights' => 'required|integer|min:1',
             'items.*.base_rate' => 'required|numeric|min:0',
             'items.*.gst_rate_id' => 'required|exists:gst_rates,id',
@@ -272,8 +303,39 @@ class InvoiceController extends Controller
         return redirect()->route('invoices.index')->with('success', 'Invoice updated successfully.');
     }
 
+    public function cancel(Request $request, Invoice $invoice)
+    {
+        $validated = $request->validate([
+            'reason' => 'nullable|string|max:500',
+            'void_in_zoho' => 'nullable|boolean',
+        ]);
+
+        try {
+            $voidInZoho = (bool) ($validated['void_in_zoho'] ?? false);
+            $hadZoho = !empty($invoice->zoho_invoice_id);
+            $this->invoiceService->cancelInvoice($invoice, $validated['reason'] ?? null, $voidInZoho);
+
+            $message = "Invoice {$invoice->invoice_number} marked as cancelled (serial number preserved for GSTR-1 Table 13).";
+            if ($voidInZoho && $hadZoho) {
+                $message .= ' The corresponding Zoho Books invoice was also voided.';
+            } elseif ($hadZoho) {
+                $message .= ' Remember to void it in Zoho Books manually if needed.';
+            }
+
+            return redirect()->route('invoices.show', $invoice)->with('success', $message);
+        } catch (InvalidArgumentException|Throwable $e) {
+            return back()->withErrors(['invoice' => $e->getMessage()]);
+        }
+    }
+
     public function destroy(Invoice $invoice)
     {
+        try {
+            $this->periodLockService->assertNotLocked($invoice->invoice_date, "delete invoice {$invoice->invoice_number}");
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['invoice' => $e->getMessage()]);
+        }
+
         $zohoId = (string) ($invoice->zoho_invoice_id ?? '');
         $invoice->delete();
 
@@ -307,6 +369,14 @@ class InvoiceController extends Controller
     public function bulkDelete(Request $request)
     {
         $request->validate(['ids' => 'required|array']);
+        $invoices = \App\Models\Invoice::whereIn('id', $request->ids)->get();
+        try {
+            foreach ($invoices as $inv) {
+                $this->periodLockService->assertNotLocked($inv->invoice_date, "delete invoice {$inv->invoice_number}");
+            }
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['invoice' => $e->getMessage()]);
+        }
         \App\Models\Invoice::whereIn('id', $request->ids)->delete();
         return redirect()->route('invoices.index')->with('success', 'Selected invoices deleted successfully.');
     }

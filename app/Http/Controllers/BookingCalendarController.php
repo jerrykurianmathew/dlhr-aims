@@ -78,7 +78,8 @@ class BookingCalendarController extends Controller
         }
 
         // Also overlay invoices with check_in_date not already shown via a linked advance
-        $invoices = Invoice::with(['client:id,name', 'items:id,invoice_id,room_id'])
+        $invoices = Invoice::with(['client:id,name', 'items:id,invoice_id,room_id,item_type'])
+            ->active()
             ->whereNotNull('check_in_date')
             ->when($consumedInvoiceIds !== [], fn ($q) => $q->whereNotIn('id', $consumedInvoiceIds))
             ->whereDate('check_in_date', '<=', $end->toDateString())
@@ -103,7 +104,7 @@ class BookingCalendarController extends Controller
             $limit = $lastNight->copy()->min($end);
             while ($cursor->lte($limit)) {
                 $dateKey = $cursor->toDateString();
-                foreach ($inv->items->pluck('room_id')->unique() as $rid) {
+                foreach ($inv->items->pluck('room_id')->filter()->unique() as $rid) {
                     $grid[(int) $rid][$dateKey][] = [
                         'type' => 'invoiced',
                         'label' => $inv->client_display_name,

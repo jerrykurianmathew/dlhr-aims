@@ -9,6 +9,7 @@ use App\Http\Controllers\ClientController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\RecurringExpenseController;
+use App\Http\Controllers\AccountTransferController;
 use App\Http\Controllers\AdvanceController;
 use App\Http\Controllers\BookingCalendarController;
 use App\Http\Controllers\ReportController;
@@ -41,11 +42,13 @@ Route::middleware('auth')->group(function () {
     // Operational Write Routes (Admin & Manager only — CA is read-only)
     Route::middleware('role:admin,manager')->group(function () {
         // Invoices write
+        Route::get('invoices/next-number', [InvoiceController::class, 'nextNumber'])->name('invoices.next-number');
         Route::post('invoices/bulk-delete', [InvoiceController::class, 'bulkDelete'])->name('invoices.bulk-delete');
         Route::get('invoices/create', [InvoiceController::class, 'create'])->name('invoices.create');
         Route::post('invoices', [InvoiceController::class, 'store'])->name('invoices.store');
         Route::get('invoices/{invoice}/edit', [InvoiceController::class, 'edit'])->name('invoices.edit');
         Route::match(['put', 'patch'], 'invoices/{invoice}', [InvoiceController::class, 'update'])->name('invoices.update');
+        Route::post('invoices/{invoice}/cancel', [InvoiceController::class, 'cancel'])->name('invoices.cancel');
         Route::delete('invoices/{invoice}', [InvoiceController::class, 'destroy'])->name('invoices.destroy');
         Route::post('invoices/{invoice}/sync-zoho', [InvoiceController::class, 'syncZoho'])->name('invoices.sync-zoho');
 
@@ -70,8 +73,13 @@ Route::middleware('auth')->group(function () {
         // Recurring Expenses
         Route::get('recurring-expenses', [RecurringExpenseController::class, 'index'])->name('recurring-expenses.index');
         Route::post('recurring-expenses', [RecurringExpenseController::class, 'store'])->name('recurring-expenses.store');
+        Route::post('recurring-expenses/log-due', [RecurringExpenseController::class, 'logAllDue'])->name('recurring-expenses.log-due');
         Route::post('recurring-expenses/{recurringExpense}/log', [RecurringExpenseController::class, 'logNow'])->name('recurring-expenses.log');
         Route::delete('recurring-expenses/{recurringExpense}', [RecurringExpenseController::class, 'destroy'])->name('recurring-expenses.destroy');
+
+        // Cash & Bank Contra Transfers write
+        Route::post('account-transfers', [AccountTransferController::class, 'store'])->name('account-transfers.store');
+        Route::delete('account-transfers/{accountTransfer}', [AccountTransferController::class, 'destroy'])->name('account-transfers.destroy');
 
         // Advances write
         Route::post('advances/bulk-delete', [AdvanceController::class, 'bulkDelete'])->name('advances.bulk-delete');
@@ -100,6 +108,7 @@ Route::middleware('auth')->group(function () {
     Route::get('bookings/calendar', [BookingCalendarController::class, 'index'])->name('bookings.calendar');
     Route::get('clients', [ClientController::class, 'index'])->name('clients.index');
     Route::get('rooms', [RoomController::class, 'index'])->name('rooms.index');
+    Route::get('account-transfers', [AccountTransferController::class, 'index'])->name('account-transfers.index');
 
     // Reports, Zoho Reconciliation & CA Exports (Admin & CA only — Manager has no access to reports/totals)
     Route::middleware('role:admin,ca')->group(function () {
@@ -122,7 +131,9 @@ Route::middleware('auth')->group(function () {
         Route::patch('settings/expense-category/{category}', [SettingController::class, 'updateExpenseCategory'])->name('settings.expense-category.update');
         Route::delete('settings/expense-category/{category}', [SettingController::class, 'destroyExpenseCategory'])->name('settings.expense-category.destroy');
         Route::post('settings/account', [SettingController::class, 'storeAccount'])->name('settings.account');
+        Route::patch('settings/account/{account}', [SettingController::class, 'updateAccount'])->name('settings.account.update');
         Route::delete('settings/account/{account}', [SettingController::class, 'destroyAccount'])->name('settings.account.destroy');
+        Route::post('settings/period-lock', [SettingController::class, 'updatePeriodLock'])->name('settings.period-lock');
 
         // User Management
         Route::post('settings/users', [SettingController::class, 'storeUser'])->name('settings.users.store');

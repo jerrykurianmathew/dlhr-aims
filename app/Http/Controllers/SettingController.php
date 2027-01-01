@@ -9,10 +9,12 @@ use App\Models\EventLog;
 use App\Models\ExpenseCategory;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\PeriodLockService;
 use App\Services\ZohoBooksService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -67,7 +69,9 @@ class SettingController extends Controller
             $recentZohoEvents = collect();
         }
 
-        return view('settings.index', compact('gstRates', 'accounts', 'expenseCategories', 'propertySettings', 'users', 'zohoSettings', 'recentZohoEvents'));
+        $periodLockDate = app(PeriodLockService::class)->getLockDate();
+
+        return view('settings.index', compact('gstRates', 'accounts', 'expenseCategories', 'propertySettings', 'users', 'zohoSettings', 'recentZohoEvents', 'periodLockDate'));
     }
 
     public function updatePropertySettings(Request $request)
@@ -124,12 +128,58 @@ class SettingController extends Controller
 
     public function storeAccount(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'name' => 'required|string|max:255',
             'type' => 'required|in:income,payment_method',
+            'opening_balance' => 'nullable|numeric',
+            'opening_balance_date' => 'nullable|date',
         ]);
-        Account::create($request->all());
-        return redirect()->back()->with('success', 'Account / Payment Method added.');
+        Account::create([
+            'name' => $validated['name'],
+            'type' => $validated['type'],
+            'opening_balance' => round((float) ($validated['opening_balance'] ?? 0), 2),
+            'opening_balance_date' => !empty($validated['opening_balance_date']) ? $validated['opening_balance_date'] : null,
+        ]);
+        return redirect()->back()->with('settings_tab', 'financial')->with('success', 'Account / Payment Method added.');
+    }
+
+    public function updateAccount(Request $request, Account $account)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'type' => 'required|in:income,payment_method',
+            'opening_balance' => 'nullable|numeric',
+            'opening_balance_date' => 'nullable|date',
+        ]);
+        $account->update([
+            'name' => $validated['name'],
+            'type' => $validated['type'],
+            'opening_balance' => round((float) ($validated['opening_balance'] ?? 0), 2),
+            'opening_balance_date' => !empty($validated['opening_balance_date']) ? $validated['opening_balance_date'] : null,
+        ]);
+
+        return redirect()->back()->with('settings_tab', 'financial')->with('success', 'Account updated.');
+    }
+
+    public function updatePeriodLock(Request $request, PeriodLockService $periodLockService)
+    {
+        if ($request->boolean('unlock')) {
+            $periodLockService->setLockDate(null, $request->user());
+
+            return redirect()->back()->with('settings_tab', 'financial')->with('success', 'Accounting period unlocked.');
+        }
+
+        $validated = $request->validate([
+            'books_locked_until' => 'required|date_format:Y-m-d',
+        ]);
+
+        try {
+            $locked = $periodLockService->setLockDate($validated['books_locked_until'], $request->user());
+        } catch (InvalidArgumentException $e) {
+            return redirect()->back()->with('settings_tab', 'financial')->withErrors(['books_locked_until' => $e->getMessage()]);
+        }
+
+        return redirect()->back()->with('settings_tab', 'financial')->with('success', "Books locked up to {$locked}. Records on or before this date cannot be created, edited, or deleted.");
     }
 
     public function storeExpenseCategory(Request $request)
@@ -293,6 +343,7 @@ class SettingController extends Controller
                 'invoice_payments',
                 'expenses',
                 'recurring_expenses',
+                'account_transfers',
                 'event_logs',
             ];
 

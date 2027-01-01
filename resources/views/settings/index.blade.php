@@ -137,7 +137,47 @@
             </div>
         </div>
 
-        <div x-show="tab === 'financial'" style="display:none;" class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div x-show="tab === 'financial'" style="display:none; flex-direction:column; gap:20px">
+            <!-- Accounting Period Lock (Filing Freeze) -->
+            <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
+                <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px">
+                    <div>
+                        <h2 style="margin:0; font-size:15px; font-weight:600">Accounting Period Lock (GST Filing Freeze)</h2>
+                        <div style="font-size:12px; color:var(--text-muted); margin-top:2px">Blocks creating, editing, cancelling, or deleting invoices, advances, expenses, and transfers on or before the lock date.</div>
+                    </div>
+                    @if(!empty($periodLockDate))
+                        <span style="padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.95 0.06 85); color:oklch(0.42 0.12 60)">Locked up to {{ \Carbon\Carbon::parse($periodLockDate)->format('d M Y') }}</span>
+                    @else
+                        <span style="padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.92 0.06 155); color:var(--accent)">Unlocked</span>
+                    @endif
+                </div>
+                <div style="padding:16px 20px; display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; justify-content:space-between">
+                    <form action="{{ route('settings.period-lock') }}" method="POST" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; margin:0">
+                        @csrf
+                        <div style="display:flex; flex-direction:column; gap:6px">
+                            <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Lock Books Up To (Inclusive)</label>
+                            <input type="date" name="books_locked_until" value="{{ old('books_locked_until', $periodLockDate ?? \Carbon\Carbon::now()->subMonthNoOverflow()->endOfMonth()->toDateString()) }}" required style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13.5px; background:var(--bg-app); color:var(--text-main)">
+                        </div>
+                        <button type="submit" style="padding:8px 16px; background:var(--text-main); color:var(--bg-card); font-size:13px; font-weight:500; border:none; border-radius:2px; cursor:pointer">Set Lock Date</button>
+                    </form>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap">
+                        <form action="{{ route('settings.period-lock') }}" method="POST" style="margin:0">
+                            @csrf
+                            <input type="hidden" name="books_locked_until" value="{{ \Carbon\Carbon::now()->subMonthNoOverflow()->endOfMonth()->toDateString() }}">
+                            <button type="submit" style="padding:8px 12px; background:var(--bg-app); color:var(--text-main); border:1px solid var(--border-color); font-size:12.5px; font-weight:500; border-radius:2px; cursor:pointer">Lock Last Month ({{ \Carbon\Carbon::now()->subMonthNoOverflow()->format('M Y') }})</button>
+                        </form>
+                        @if(!empty($periodLockDate))
+                            <form action="{{ route('settings.period-lock') }}" method="POST" onsubmit="return confirm('Unlock the accounting period? Filed months will become editable again.');" style="margin:0">
+                                @csrf
+                                <input type="hidden" name="unlock" value="1">
+                                <button type="submit" style="padding:8px 12px; background:transparent; color:oklch(0.6 0.15 20); border:1px solid oklch(0.6 0.15 20 / 0.4); font-size:12.5px; font-weight:500; border-radius:2px; cursor:pointer">Unlock Books</button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+            </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
             <!-- GST Rates Master -->
             <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
                 <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
@@ -227,30 +267,58 @@
                     <form action="{{ route('settings.account') }}" method="POST" style="display:flex; flex-direction:column; gap:10px">
                         @csrf
                         <input type="text" name="name" placeholder="e.g. HDFC Bank, GPay" required style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main)">
-                        <div style="display:flex; gap:10px">
-                            <select name="type" required style="flex:1; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main); min-width:0">
-                                <option value="payment_method">Payment Method (Bank / Cash)</option>
-                                <option value="income">Income Account</option>
-                            </select>
-                            <button type="submit" style="padding:8px 16px; background:var(--text-main); color:var(--bg-card); font-size:13px; font-weight:500; border:none; border-radius:2px; cursor:pointer">Add</button>
+                        <select name="type" required style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main); min-width:0">
+                            <option value="payment_method">Payment Method (Bank / Cash)</option>
+                            <option value="income">Income Account</option>
+                        </select>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="number" step="0.01" name="opening_balance" placeholder="Opening Bal ₹" style="padding:7px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:12.5px; background:var(--bg-app); color:var(--text-main); min-width:0">
+                            <input type="date" name="opening_balance_date" title="Opening balance as-of date" style="padding:7px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:12.5px; background:var(--bg-app); color:var(--text-main); min-width:0">
                         </div>
+                        <button type="submit" style="padding:8px 16px; background:var(--text-main); color:var(--bg-card); font-size:13px; font-weight:500; border:none; border-radius:2px; cursor:pointer">Add Account</button>
                     </form>
                     <ul style="list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px">
                         @foreach($accounts as $account)
-                            <li style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:var(--bg-app); border:1px solid var(--border-color); border-radius:2px">
-                                <div>
-                                    <div style="font-size:14px">{{ $account->name }}</div>
-                                    <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase">{{ str_replace('_', ' ', $account->type) }}</div>
+                            <li x-data="{ editing: false }" style="padding:8px 12px; background:var(--bg-app); border:1px solid var(--border-color); border-radius:2px">
+                                <div x-show="!editing" style="display:flex; justify-content:space-between; align-items:center; gap:8px">
+                                    <div>
+                                        <div style="font-size:14px">{{ $account->name }}</div>
+                                        <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase">
+                                            {{ str_replace('_', ' ', $account->type) }}
+                                            @if((float) ($account->opening_balance ?? 0) != 0)
+                                                · Open ₹{{ number_format((float) $account->opening_balance, 2) }}
+                                            @endif
+                                        </div>
+                                    </div>
+                                    <div style="display:flex; align-items:center; gap:10px">
+                                        <button type="button" @click="editing = true" style="color:var(--accent); background:transparent; border:none; cursor:pointer; font-size:12px; padding:0">Edit</button>
+                                        <form action="{{ route('settings.account.destroy', $account) }}" method="POST" style="margin:0">
+                                            @csrf @method('DELETE')
+                                            <button type="submit" style="color:oklch(0.6 0.15 20); background:transparent; border:none; cursor:pointer; font-size:12px; padding:0">Delete</button>
+                                        </form>
+                                    </div>
                                 </div>
-                                <form action="{{ route('settings.account.destroy', $account) }}" method="POST" style="margin:0">
-                                    @csrf @method('DELETE')
-                                    <button type="submit" style="color:oklch(0.6 0.15 20); background:transparent; border:none; cursor:pointer; font-size:12px; padding:0">Delete</button>
+                                <form x-show="editing" style="display:none; flex-direction:column; gap:8px" action="{{ route('settings.account.update', $account) }}" method="POST">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="text" name="name" value="{{ $account->name }}" required style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main)">
+                                    <select name="type" required style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main)">
+                                        <option value="payment_method" {{ $account->type === 'payment_method' ? 'selected' : '' }}>Payment Method</option>
+                                        <option value="income" {{ $account->type === 'income' ? 'selected' : '' }}>Income Account</option>
+                                    </select>
+                                    <input type="number" step="0.01" name="opening_balance" value="{{ $account->opening_balance ?? 0 }}" placeholder="Opening Bal ₹" style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:12.5px; background:var(--bg-card); color:var(--text-main)">
+                                    <input type="date" name="opening_balance_date" value="{{ $account->opening_balance_date }}" style="width:100%; padding:6px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:12.5px; background:var(--bg-card); color:var(--text-main)">
+                                    <div style="display:flex; justify-content:flex-end; gap:8px">
+                                        <button type="button" @click="editing = false" style="padding:4px 10px; background:transparent; border:1px solid var(--border-color); color:var(--text-muted); font-size:12px; border-radius:2px; cursor:pointer">Cancel</button>
+                                        <button type="submit" style="padding:4px 10px; background:var(--text-main); color:var(--bg-card); border:none; font-size:12px; font-weight:500; border-radius:2px; cursor:pointer">Save</button>
+                                    </div>
                                 </form>
                             </li>
                         @endforeach
                     </ul>
                 </div>
             </div>
+        </div>
         </div>
 
         @if(auth()->user()?->isAdmin())

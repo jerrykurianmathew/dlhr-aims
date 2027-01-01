@@ -4,6 +4,7 @@ namespace App\Mcp\Tools;
 
 use App\Models\Account;
 use App\Models\Advance;
+use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\GstRate;
 use App\Models\Invoice;
@@ -110,7 +111,10 @@ abstract class AimsTool extends Tool
             'split_payment_amount' => $invoice->split_payment_amount !== null ? round((float) $invoice->split_payment_amount, 2) : null,
             'split_payment_method_id' => $invoice->split_payment_method_id,
             'balance_due' => round((float) $invoice->balance_due, 2),
-            'status' => ((float) $invoice->balance_due) <= 0.009 ? 'paid' : 'unpaid',
+            'status' => $invoice->isCancelled() ? 'cancelled' : (((float) $invoice->balance_due) <= 0.009 ? 'paid' : 'unpaid'),
+            'invoice_status' => $invoice->status ?? 'active',
+            'cancelled_at' => $invoice->cancelled_at instanceof \DateTimeInterface ? $invoice->cancelled_at->toIso8601String() : $invoice->cancelled_at,
+            'cancel_reason' => $invoice->cancel_reason,
             'zoho_synced' => !empty($invoice->zoho_invoice_id) && empty($invoice->zoho_sync_error),
             'zoho_invoice_id' => $invoice->zoho_invoice_id,
             'zoho_sync_error' => $invoice->zoho_sync_error,
@@ -122,9 +126,12 @@ abstract class AimsTool extends Tool
             $data['customer_notes'] = $invoice->customer_notes;
             $data['items'] = $invoice->items->map(fn ($item) => [
                 'id' => $item->id,
+                'item_type' => $item->isAddon() ? 'addon' : 'room',
                 'room_id' => $item->room_id,
                 'room_number' => $item->room?->room_number,
                 'room_type' => $item->room?->room_type,
+                'description' => $item->description,
+                'sac_code' => $item->sac_code ?: '996311',
                 'nights' => (int) $item->nights,
                 'base_rate' => round((float) $item->base_rate, 2),
                 'discount_type' => $item->discount_type,
@@ -196,6 +203,89 @@ abstract class AimsTool extends Tool
             'zoho_sync_error' => $advance->zoho_sync_error,
             'receipt_url' => route('advances.receipt', $advance),
         ];
+    }
+
+    /**
+     * Serialize an Expense model consistently for MCP responses.
+     */
+    protected function serializeExpense(Expense $expense): array
+    {
+        return [
+            'id' => $expense->id,
+            'date' => $expense->date,
+            'category_id' => $expense->expense_category_id,
+            'category' => $expense->category?->name,
+            'is_operational' => $expense->category ? (bool) $expense->category->is_operational : true,
+            'vendor_name' => $expense->vendor_name,
+            'vendor_gstin' => $expense->vendor_gstin,
+            'invoice_reference' => $expense->invoice_reference,
+            'amount' => round((float) $expense->amount, 2),
+            'gst_amount' => round((float) ($expense->gst_amount ?? 0), 2),
+            'payment_method_id' => $expense->payment_method_id,
+            'payment_method' => $expense->paymentMethod?->name,
+            'utr_number' => $expense->utr_number,
+            'notes' => $expense->notes,
+            'zoho_synced' => !empty($expense->zoho_expense_id) && empty($expense->zoho_sync_error),
+            'zoho_expense_id' => $expense->zoho_expense_id,
+            'zoho_sync_type' => $expense->zoho_sync_type,
+            'zoho_sync_error' => $expense->zoho_sync_error,
+        ];
+    }
+
+    /**
+     * Resolve an array of room or non-room add-on line items into normalized service payloads.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array<int, array<string, mixed>>
+     *
+     * @throws InvalidArgumentException
+     */
+    protected function resolveLineItems(array $items): array
+    {
+        ksort($items);
+
+        return array_values(array_map(function (array $item): array {
+            $gstRate = $this->resolveGstRate(
+                isset($item['gst_rate_id']) ? (int) $item['gst_rate_id'] : null,
+                isset($item['gst_percentage']) ? (float) $item['gst_percentage'] : null,
+            );
+
+            $rawType = strtolower(trim((string) ($item['item_type'] ?? '')));
+            $hasRoom = !empty($item['room_id']) || trim((string) ($item['room_number'] ?? '')) !== '';
+            $isAddon = $rawType === 'addon' || (!$hasRoom && trim((string) ($item['description'] ?? '')) !== '');
+
+            if ($isAddon) {
+                $desc = trim((string) ($item['description'] ?? ''));
+                if ($desc === '') {
+                    throw new InvalidArgumentException('Add-on items must provide a description (e.g. Extra Bed, Campfire).');
+                }
+                if (!isset($item['base_rate'])) {
+                    throw new InvalidArgumentException("Add-on item '{$desc}' must provide base_rate.");
+                }
+
+                return [
+                    ...$item,
+                    'item_type' => 'addon',
+                    'room_id' => null,
+                    'description' => $desc,
+                    'sac_code' => trim((string) ($item['sac_code'] ?? '996311')) ?: '996311',
+                    'gst_rate_id' => $gstRate->id,
+                ];
+            }
+
+            $room = $this->resolveRoom(
+                isset($item['room_id']) ? (int) $item['room_id'] : null,
+                $item['room_number'] ?? null,
+            );
+
+            return [
+                ...$item,
+                'item_type' => 'room',
+                'room_id' => $room->id,
+                'sac_code' => trim((string) ($item['sac_code'] ?? '996311')) ?: '996311',
+                'gst_rate_id' => $gstRate->id,
+            ];
+        }, $items));
     }
 
     /**

@@ -4,10 +4,14 @@
             <div style="font-size:9.5px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted)">Daily</div>
             <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Dashboard</h1>
         </div>
+        @php
+            $fyStartYear = (int) date('n') >= 4 ? (int) date('Y') : (int) date('Y') - 1;
+            $fyLabel = substr((string) $fyStartYear, -2) . '-' . substr((string) ($fyStartYear + 1), -2);
+        @endphp
         <div style="display:flex; align-items:center; gap:10px">
             <div style="display:flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid var(--border-color); background:var(--bg-card)">
                 <span style="font-size:9.5px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-muted)">FY</span>
-                <span style="font-family:'Source Serif 4',serif; font-size:13.5px; font-variant-numeric:tabular-nums">{{ date('y') }}-{{ date('y', strtotime('+1 year')) }}</span>
+                <span style="font-family:'Source Serif 4',serif; font-size:13.5px; font-variant-numeric:tabular-nums">{{ $fyLabel }}</span>
             </div>
             @if(auth()->user()?->canWriteOperations())
                 <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; text-decoration:none" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New invoice</a>
@@ -295,8 +299,81 @@
                     </div>
                 </div>
 
-                <!-- Quick Actions / Snapshot -->
-                <div style="border:1px solid var(--border-color); background:var(--bg-card); display:flex; flex-direction:column">
+                <!-- Quick Actions & Operational Alerts -->
+                <div style="display:flex; flex-direction:column; gap:20px">
+                    <!-- Open Receivables (Unpaid Invoices) -->
+                    <div style="border:1px solid var(--border-color); background:var(--bg-card); display:flex; flex-direction:column">
+                        <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; align-items:center; justify-content:space-between; gap:8px">
+                            <div style="display:flex; align-items:center; gap:8px">
+                                <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Open Receivables</div>
+                                <span style="padding:1px 7px; border-radius:10px; background:{{ ($unpaidInvoices ?? collect())->count() > 0 ? 'oklch(0.95 0.05 20)' : 'var(--border-light)' }}; font-size:11px; font-weight:600; color:{{ ($unpaidInvoices ?? collect())->count() > 0 ? 'oklch(0.48 0.16 20)' : 'var(--text-main)' }}">{{ ($unpaidInvoices ?? collect())->count() }}</span>
+                            </div>
+                            @if(auth()->user()?->canViewTotals() && ($openReceivablesTotal ?? 0) > 0)
+                                <span style="font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:600; color:oklch(0.5 0.15 20)">₹{{ number_format($openReceivablesTotal, 2) }}</span>
+                            @endif
+                        </div>
+                        @if(($unpaidInvoices ?? collect())->count() > 0)
+                            <div style="display:flex; flex-direction:column">
+                                @foreach($unpaidInvoices->take(6) as $uInv)
+                                    @php
+                                        $uPhone = $uInv->whatsappPhone();
+                                        $uMsg = "Hi " . $uInv->client_display_name . ", a gentle reminder regarding balance due of ₹" . number_format($uInv->balance_due, 2) . " on Invoice " . $uInv->invoice_number . ". Thank you!";
+                                    @endphp
+                                    <div style="padding:10px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:12.5px">
+                                        <div style="min-width:0">
+                                            <a href="{{ route('invoices.show', $uInv) }}" style="font-family:'IBM Plex Mono',monospace; color:var(--accent); text-decoration:none; font-weight:600">{{ $uInv->invoice_number }}</a>
+                                            <div style="color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">{{ $uInv->client_display_name }} · {{ \Carbon\Carbon::parse($uInv->invoice_date)->format('d M') }}</div>
+                                        </div>
+                                        <div style="text-align:right; flex-shrink:0">
+                                            <div style="font-family:'IBM Plex Mono',monospace; font-weight:600; color:oklch(0.5 0.15 20)">₹{{ number_format($uInv->balance_due, 2) }}</div>
+                                            <a href="https://wa.me/{{ $uPhone ?? '' }}?text={{ urlencode($uMsg) }}" target="_blank" rel="noopener" style="font-size:11px; color:oklch(0.42 0.14 150); text-decoration:none">WA Remind</a>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                            <a href="{{ route('invoices.index', ['status' => 'unpaid']) }}" style="padding:10px 18px; font-size:12px; color:var(--accent); text-decoration:none; text-align:right">View all unpaid invoices &rarr;</a>
+                        @else
+                            <div style="padding:20px 18px; text-align:center; color:var(--text-muted); font-size:12.5px">All active invoices are settled.</div>
+                        @endif
+                    </div>
+
+                    @if(($dueRecurringExpenses ?? collect())->count() > 0)
+                        <div style="border:1px solid oklch(0.75 0.1 70 / 0.5); background:var(--bg-card); display:flex; flex-direction:column">
+                            <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap">
+                                <div style="display:flex; align-items:center; gap:8px">
+                                    <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Due Bills ({{ date('M') }})</div>
+                                    <span style="padding:1px 7px; border-radius:10px; background:oklch(0.95 0.06 85); font-size:11px; font-weight:600; color:oklch(0.45 0.12 60)">{{ $dueRecurringExpenses->count() }}</span>
+                                </div>
+                                @if(auth()->user()?->canWriteOperations())
+                                    <form action="{{ route('recurring-expenses.log-due') }}" method="POST" style="margin:0">
+                                        @csrf
+                                        <button type="submit" style="padding:4px 10px; background:var(--text-main); color:var(--bg-card); border:none; border-radius:2px; font-size:11px; font-weight:500; cursor:pointer">Log All Due</button>
+                                    </form>
+                                @endif
+                            </div>
+                            <div style="display:flex; flex-direction:column">
+                                @foreach($dueRecurringExpenses->take(5) as $rec)
+                                    <div style="padding:10px 18px; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:12.5px">
+                                        <div style="min-width:0">
+                                            <div style="font-weight:500">{{ $rec->name }}</div>
+                                            <div style="font-size:11px; color:var(--text-muted)">Day {{ $rec->day_of_month }} · ₹{{ number_format($rec->amount, 2) }}</div>
+                                        </div>
+                                        @if(auth()->user()?->canWriteOperations())
+                                            <form action="{{ route('recurring-expenses.log', $rec) }}" method="POST" style="margin:0; flex-shrink:0">
+                                                @csrf
+                                                <button type="submit" style="padding:3px 9px; background:var(--bg-app); color:var(--text-main); border:1px solid var(--border-color); border-radius:2px; font-size:11px; cursor:pointer">Log</button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                            @if(auth()->user()?->canWriteOperations())
+                                <a href="{{ route('recurring-expenses.index') }}" style="padding:10px 18px; font-size:12px; color:var(--accent); text-decoration:none; text-align:right">Manage templates &rarr;</a>
+                            @endif
+                        </div>
+                    @endif
+
+                    <div style="border:1px solid var(--border-color); background:var(--bg-card); display:flex; flex-direction:column">
                     <div style="padding:14px 18px; border-bottom:1px solid var(--border-color);">
                         <div style="font-family:'Source Serif 4',serif; font-size:16px; font-weight:600">Quick Actions</div>
                     </div>
@@ -335,12 +412,25 @@
                             </a>
                         @endif
                     </div>
+                    </div>
                 </div>
             </div>
         </div>
 
         <!-- Dashboard B -->
-        <div x-show="layout === 'B'" class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_288px] gap-5 items-start" style="display:none">
+        <div x-show="layout === 'B'" style="display:none; flex-direction:column; gap:16px">
+            @if(($accountBalances ?? collect())->isNotEmpty())
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    @foreach($accountBalances as $bal)
+                        <a href="{{ route('account-transfers.index') }}" style="text-decoration:none; border:1px solid var(--border-color); background:var(--bg-card); padding:12px 16px; border-radius:2px; display:flex; flex-direction:column; gap:4px">
+                            <div style="font-size:10px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-muted)">{{ $bal->account->name }}</div>
+                            <div style="font-family:'IBM Plex Mono',monospace; font-size:18px; font-weight:600; color:{{ $bal->current_balance >= 0 ? 'var(--text-main)' : 'oklch(0.5 0.15 20)' }}">₹{{ number_format($bal->current_balance, 2) }}</div>
+                            <div style="font-size:10.5px; color:var(--text-muted)">Transfers &amp; Opening Balance &rarr;</div>
+                        </a>
+                    @endforeach
+                </div>
+            @endif
+            <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_288px] gap-5 items-start">
             <div style="border:1px solid var(--border-color); background:var(--bg-card)">
                 <div style="padding:14px 18px; border-bottom:1px solid var(--border-color); display:flex; align-items:baseline; justify-content:space-between">
                     <div style="display:flex; flex-direction:column; gap:3px">
@@ -396,6 +486,7 @@
                         <div style="font-family:'Source Serif 4',serif; font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-0.015em; line-height:1; color:{{ $val >= 0 ? 'var(--text-main)' : 'oklch(0.5 0.15 20)' }}">₹{{ number_format($val, 2) }}</div>
                     </div>
                 @endforeach
+            </div>
             </div>
         </div>
     </div>

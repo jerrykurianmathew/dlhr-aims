@@ -200,11 +200,20 @@
         </tr>
     </table>
 
+    @if($invoice->isCancelled())
+        <div style="margin-bottom: 16px; padding: 10px 14px; border: 2px solid #b91c1c; background: #fef2f2; color: #991b1b; font-size: 13px; text-align: center; font-weight: bold; letter-spacing: 0.08em;">
+            CANCELLED / VOIDED
+            @if($invoice->cancel_reason)
+                <div style="font-size: 11px; font-weight: normal; letter-spacing: 0; margin-top: 2px;">{{ $invoice->cancel_reason }}</div>
+            @endif
+        </div>
+    @endif
+
     <table class="items-table">
         <thead>
             <tr>
                 <th>Description</th>
-                <th class="text-center">Nights</th>
+                <th class="text-center">Nights / Qty</th>
                 <th class="text-right">Rate</th>
                 <th class="text-right">Discount</th>
                 <th class="text-right">Taxable</th>
@@ -216,8 +225,8 @@
             @foreach($invoice->items as $item)
                 <tr>
                     <td>
-                        <strong>Room {{ $item->room?->room_number ?? 'N/A' }}</strong><br>
-                        <span style="font-size: 11px; color: #666;">{{ $item->room?->room_type ?? 'General' }}</span>
+                        <strong>{{ $item->displayTitle() }}</strong><br>
+                        <span style="font-size: 11px; color: #666;">{{ $item->displaySubtitle() }}</span>
                     </td>
                     <td class="text-center">{{ $item->nights }}</td>
                     <td class="text-right">{{ number_format($item->base_rate, 2) }}</td>

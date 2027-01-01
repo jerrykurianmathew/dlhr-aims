@@ -17,9 +17,14 @@ use InvalidArgumentException;
 
 class InvoiceService
 {
+    protected PeriodLockService $periodLockService;
+
     public function __construct(
         protected ZohoBooksService $zohoBooksService,
-    ) {}
+        ?PeriodLockService $periodLockService = null,
+    ) {
+        $this->periodLockService = $periodLockService ?? new PeriodLockService();
+    }
 
     /**
      * Generate the next unique invoice number in INV-YYMM-NNNN format using the max sequence for that month.
@@ -86,10 +91,95 @@ class InvoiceService
     }
 
     /**
+     * Build normalized invoice line item attributes supporting both rooms and non-room add-on charges.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildLineItemAttributes(array $itemData, bool $isInterState): array
+    {
+        $rawType = strtolower(trim((string) ($itemData['item_type'] ?? '')));
+        $hasRoom = !empty($itemData['room_id']);
+        $isAddon = $rawType === 'addon' || (!$hasRoom && trim((string) ($itemData['description'] ?? '')) !== '');
+
+        if ($isAddon) {
+            $description = trim((string) ($itemData['description'] ?? ''));
+            if ($description === '') {
+                throw new InvalidArgumentException('Add-on charge items require a description (e.g. Extra Bed, Campfire, Breakfast).');
+            }
+            if (!array_key_exists('base_rate', $itemData) || $itemData['base_rate'] === null || $itemData['base_rate'] === '') {
+                throw new InvalidArgumentException("Add-on charge '{$description}' requires a rate/amount.");
+            }
+            $roomId = null;
+            $baseRate = (float) $itemData['base_rate'];
+            $sacCode = trim((string) ($itemData['sac_code'] ?? '996311')) ?: '996311';
+        } else {
+            if (!$hasRoom) {
+                throw new InvalidArgumentException('Room line items require a valid room.');
+            }
+            $room = Room::findOrFail($itemData['room_id']);
+            $roomId = $room->id;
+            $description = null;
+            $sacCode = trim((string) ($itemData['sac_code'] ?? '996311')) ?: '996311';
+            $baseRate = array_key_exists('base_rate', $itemData) && $itemData['base_rate'] !== null && $itemData['base_rate'] !== ''
+                ? (float) $itemData['base_rate']
+                : (float) $room->base_rate;
+        }
+
+        $nights = (int) $itemData['nights'];
+        $baseAmount = $nights * $baseRate;
+        $discountType = $itemData['discount_type'] ?? null;
+        $discountValue = isset($itemData['discount_value']) ? (float) $itemData['discount_value'] : 0.0;
+        $discountAmount = 0.0;
+
+        if ($discountType && $discountValue > 0) {
+            $discountAmount = $discountType === 'percentage'
+                ? $baseAmount * ($discountValue / 100)
+                : $discountValue;
+        }
+
+        $taxableAmount = round(max(0.0, $baseAmount - $discountAmount), 2);
+        $gstRate = GstRate::findOrFail($itemData['gst_rate_id']);
+        $gstPercentage = (float) $gstRate->rate_percentage;
+
+        if ($isInterState) {
+            $cgst = 0.0;
+            $sgst = 0.0;
+            $igst = round($taxableAmount * ($gstPercentage / 100), 2);
+            $gstAmount = $igst;
+        } else {
+            $halfPercentage = $gstPercentage / 2;
+            // Round CGST and SGST per line identically to Zoho Books India tax_group rounding
+            $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
+            $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
+            $igst = 0.0;
+            $gstAmount = round($cgst + $sgst, 2);
+        }
+
+        return [
+            'item_type' => $isAddon ? 'addon' : 'room',
+            'room_id' => $roomId,
+            'description' => $description,
+            'sac_code' => $sacCode,
+            'nights' => $nights,
+            'base_rate' => $baseRate,
+            'gst_rate_id' => $gstRate->id,
+            'discount_type' => $discountType ?: null,
+            'discount_value' => ($discountType && array_key_exists('discount_value', $itemData)) ? $itemData['discount_value'] : null,
+            'amount' => $taxableAmount,
+            'cgst' => $cgst,
+            'sgst' => $sgst,
+            'igst' => $igst,
+            'total' => round($taxableAmount + $gstAmount, 2),
+        ];
+    }
+
+    /**
      * Create an invoice with line items, GST, optional advances, and optional initial/split payments.
      */
     public function createInvoice(array $data, bool $autoSyncZoho = true): Invoice
     {
+        $this->periodLockService->assertNotLocked($data['invoice_date'] ?? null, 'create invoice');
+
         $invoice = DB::transaction(function () use ($data): Invoice {
             $appliedAdvanceIds = array_values(array_unique(array_map('intval', $data['applied_advance_ids'] ?? [])));
             $appliedAdvances = collect();
@@ -143,60 +233,12 @@ class InvoiceService
             $totalIgst = 0.0;
 
             foreach ($data['items'] as $itemData) {
-                $room = Room::findOrFail($itemData['room_id']);
-                $baseRate = array_key_exists('base_rate', $itemData) && $itemData['base_rate'] !== null && $itemData['base_rate'] !== ''
-                    ? (float) $itemData['base_rate']
-                    : (float) $room->base_rate;
+                $attrs = $this->buildLineItemAttributes($itemData, $isInterState);
+                $totalTaxable += $attrs['amount'];
+                $totalGst += round($attrs['cgst'] + $attrs['sgst'] + $attrs['igst'], 2);
+                $totalIgst += $attrs['igst'];
 
-                $nights = (int) $itemData['nights'];
-                $baseAmount = $nights * $baseRate;
-                $discountType = $itemData['discount_type'] ?? null;
-                $discountValue = isset($itemData['discount_value']) ? (float) $itemData['discount_value'] : 0.0;
-                $discountAmount = 0.0;
-
-                if ($discountType && $discountValue > 0) {
-                    $discountAmount = $discountType === 'percentage'
-                        ? $baseAmount * ($discountValue / 100)
-                        : $discountValue;
-                }
-
-                $taxableAmount = round(max(0.0, $baseAmount - $discountAmount), 2);
-                $gstRate = GstRate::findOrFail($itemData['gst_rate_id']);
-                $gstPercentage = (float) $gstRate->rate_percentage;
-
-                if ($isInterState) {
-                    $cgst = 0.0;
-                    $sgst = 0.0;
-                    $igst = round($taxableAmount * ($gstPercentage / 100), 2);
-                    $gstAmount = $igst;
-                } else {
-                    $halfPercentage = $gstPercentage / 2;
-                    // Round CGST and SGST per line identically to Zoho Books India tax_group rounding
-                    $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
-                    $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
-                    $igst = 0.0;
-                    $gstAmount = round($cgst + $sgst, 2);
-                }
-                $totalItemAmount = round($taxableAmount + $gstAmount, 2);
-
-                $totalTaxable += $taxableAmount;
-                $totalGst += $gstAmount;
-                $totalIgst += $igst;
-
-                InvoiceItem::create([
-                    'invoice_id' => $invoice->id,
-                    'room_id' => $room->id,
-                    'nights' => $nights,
-                    'base_rate' => $baseRate,
-                    'gst_rate_id' => $gstRate->id,
-                    'discount_type' => $discountType ?: null,
-                    'discount_value' => ($discountType && array_key_exists('discount_value', $itemData)) ? $itemData['discount_value'] : null,
-                    'amount' => $taxableAmount,
-                    'cgst' => $cgst,
-                    'sgst' => $sgst,
-                    'igst' => $igst,
-                    'total' => $totalItemAmount,
-                ]);
+                InvoiceItem::create(array_merge(['invoice_id' => $invoice->id], $attrs));
             }
 
             $totalTaxable = round($totalTaxable, 2);
@@ -274,6 +316,12 @@ class InvoiceService
         $updated = DB::transaction(function () use ($invoice, $data): Invoice {
             $invoice->load(['client', 'items.gstRate', 'payments', 'advances']);
 
+            if ($invoice->isCancelled()) {
+                throw new InvalidArgumentException("Cannot edit cancelled invoice {$invoice->invoice_number}.");
+            }
+
+            $this->periodLockService->assertNotLocked($invoice->invoice_date, 'edit invoice ' . $invoice->invoice_number);
+
             $wasInterState = IndianMoney::isInterState($invoice->client?->gst_number);
 
             $clientId = $invoice->client_id;
@@ -292,6 +340,7 @@ class InvoiceService
             $invoiceDate = (array_key_exists('invoice_date', $data) && !empty($data['invoice_date']))
                 ? $data['invoice_date']
                 : $invoice->invoice_date;
+            $this->periodLockService->assertNotLocked($invoiceDate, 'move invoice ' . $invoice->invoice_number);
             $checkInDate = array_key_exists('check_in_date', $data)
                 ? ($data['check_in_date'] ?: null)
                 : $invoice->check_in_date;
@@ -392,59 +441,12 @@ class InvoiceService
                 $totalIgst = 0.0;
 
                 foreach ($data['items'] as $itemData) {
-                    $room = Room::findOrFail($itemData['room_id']);
-                    $baseRate = array_key_exists('base_rate', $itemData) && $itemData['base_rate'] !== null && $itemData['base_rate'] !== ''
-                        ? (float) $itemData['base_rate']
-                        : (float) $room->base_rate;
+                    $attrs = $this->buildLineItemAttributes($itemData, $isInterState);
+                    $totalTaxable += $attrs['amount'];
+                    $totalGst += round($attrs['cgst'] + $attrs['sgst'] + $attrs['igst'], 2);
+                    $totalIgst += $attrs['igst'];
 
-                    $nights = (int) $itemData['nights'];
-                    $baseAmount = $nights * $baseRate;
-                    $discountType = $itemData['discount_type'] ?? null;
-                    $discountValue = isset($itemData['discount_value']) ? (float) $itemData['discount_value'] : 0.0;
-                    $discountAmount = 0.0;
-
-                    if ($discountType && $discountValue > 0) {
-                        $discountAmount = $discountType === 'percentage'
-                            ? $baseAmount * ($discountValue / 100)
-                            : $discountValue;
-                    }
-
-                    $taxableAmount = round(max(0.0, $baseAmount - $discountAmount), 2);
-                    $gstRate = GstRate::findOrFail($itemData['gst_rate_id']);
-                    $gstPercentage = (float) $gstRate->rate_percentage;
-
-                    if ($isInterState) {
-                        $cgst = 0.0;
-                        $sgst = 0.0;
-                        $igst = round($taxableAmount * ($gstPercentage / 100), 2);
-                        $gstAmount = $igst;
-                    } else {
-                        $halfPercentage = $gstPercentage / 2;
-                        $cgst = round($taxableAmount * ($halfPercentage / 100), 2);
-                        $sgst = round($taxableAmount * ($halfPercentage / 100), 2);
-                        $igst = 0.0;
-                        $gstAmount = round($cgst + $sgst, 2);
-                    }
-                    $totalItemAmount = round($taxableAmount + $gstAmount, 2);
-
-                    $totalTaxable += $taxableAmount;
-                    $totalGst += $gstAmount;
-                    $totalIgst += $igst;
-
-                    InvoiceItem::create([
-                        'invoice_id' => $invoice->id,
-                        'room_id' => $room->id,
-                        'nights' => $nights,
-                        'base_rate' => $baseRate,
-                        'gst_rate_id' => $gstRate->id,
-                        'discount_type' => $discountType ?: null,
-                        'discount_value' => ($discountType && array_key_exists('discount_value', $itemData)) ? $itemData['discount_value'] : null,
-                        'amount' => $taxableAmount,
-                        'cgst' => $cgst,
-                        'sgst' => $sgst,
-                        'igst' => $igst,
-                        'total' => $totalItemAmount,
-                    ]);
+                    InvoiceItem::create(array_merge(['invoice_id' => $invoice->id], $attrs));
                 }
 
                 $totalTaxable = round($totalTaxable, 2);
@@ -601,6 +603,12 @@ class InvoiceService
         $payment = DB::transaction(function () use ($invoice, $data): InvoicePayment {
             $invoice->refresh();
 
+            if ($invoice->isCancelled()) {
+                throw new InvalidArgumentException("Cannot record payment on cancelled invoice {$invoice->invoice_number}.");
+            }
+
+            $this->periodLockService->assertNotLocked($data['payment_date'] ?? null, 'record payment on invoice ' . $invoice->invoice_number);
+
             $existingCollected = round(
                 (float) ($invoice->advance_paid ?? 0)
                 + (float) ($invoice->payment_amount ?? 0)
@@ -638,5 +646,86 @@ class InvoiceService
         $this->zohoBooksService->tryAutoSyncPayment($invoice, $payment);
 
         return $payment->fresh('account');
+    }
+
+    /**
+     * Cancel/void an invoice while preserving its serial number for GSTR-1 Table 13 and releasing linked advances.
+     */
+    public function cancelInvoice(Invoice $invoice, ?string $reason = null, bool $voidInZoho = false): Invoice
+    {
+        $invoice->load(['advances', 'payments']);
+
+        if ($invoice->isCancelled()) {
+            throw new InvalidArgumentException("Invoice {$invoice->invoice_number} is already cancelled.");
+        }
+
+        $this->periodLockService->assertNotLocked($invoice->invoice_date, 'cancel invoice ' . $invoice->invoice_number);
+
+        $zohoId = (string) ($invoice->zoho_invoice_id ?? '');
+        if ($voidInZoho && $zohoId !== '') {
+            $this->zohoBooksService->voidInvoice($zohoId);
+        }
+
+        return DB::transaction(function () use ($invoice, $reason, $voidInZoho, $zohoId): Invoice {
+            foreach ($invoice->advances as $adv) {
+                if (!empty($adv->zoho_applied_at)) {
+                    EventLog::record(
+                        'zoho',
+                        'warning',
+                        'zoho.advance.released_by_cancel',
+                        sprintf(
+                            'Advance %s was released when invoice %s was cancelled. Verify its status in Zoho Books if needed.',
+                            $adv->receipt_number ?: "#{$adv->id}",
+                            $invoice->invoice_number
+                        ),
+                        'invoice',
+                        $invoice->id,
+                        $invoice->invoice_number,
+                        ['advance_id' => $adv->id, 'zoho_payment_id' => $adv->zoho_payment_id]
+                    );
+                }
+            }
+
+            $releasedCount = $invoice->advances->count();
+            if ($releasedCount > 0) {
+                Advance::where('invoice_id', $invoice->id)->update([
+                    'is_consumed' => false,
+                    'status' => 'active',
+                    'invoice_id' => null,
+                ]);
+            }
+
+            $cleanReason = trim((string) ($reason ?? ''));
+            $invoice->update([
+                'status' => 'cancelled',
+                'cancelled_at' => now(),
+                'cancel_reason' => $cleanReason !== '' ? $cleanReason : null,
+                'balance_due' => 0,
+            ]);
+
+            $voided = $voidInZoho && $zohoId !== '';
+            EventLog::record(
+                'system',
+                ($zohoId !== '' && !$voided) ? 'warning' : 'info',
+                'invoice.cancelled',
+                sprintf(
+                    'Cancelled invoice %s%s.%s',
+                    $invoice->invoice_number,
+                    $releasedCount > 0 ? " (released {$releasedCount} advance(s))" : '',
+                    ($zohoId !== '' && !$voided) ? ' Remember to void this invoice in Zoho Books.' : ''
+                ),
+                'invoice',
+                $invoice->id,
+                $invoice->invoice_number,
+                [
+                    'reason' => $cleanReason !== '' ? $cleanReason : null,
+                    'released_advances' => $releasedCount,
+                    'voided_in_zoho' => $voided,
+                    'zoho_invoice_id' => $zohoId !== '' ? $zohoId : null,
+                ]
+            );
+
+            return $invoice->fresh(['client', 'items.room', 'items.gstRate', 'payments.account', 'advances']);
+        });
     }
 }

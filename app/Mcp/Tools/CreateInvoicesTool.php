@@ -36,17 +36,20 @@ class CreateInvoicesTool extends AimsTool
                     'customer_notes' => $schema->string()->max(2000)->description('Optional notes or terms for the customer.'),
                     'items' => $schema->array()
                         ->items($schema->object([
-                            'room_id' => $schema->integer()->min(1)->description('Room ID (provide either room_id or room_number).'),
-                            'room_number' => $schema->string()->max(50)->description('Room number such as "102" or "Room 102" (provide either room_number or room_id).'),
-                            'nights' => $schema->integer()->min(1)->description('Number of nights (minimum 1).')->required(),
-                            'base_rate' => $schema->number()->min(0)->description('Per-night rate in INR. Omit to use the room default base_rate.'),
+                            'item_type' => $schema->string()->enum(['room', 'addon'])->description('Line item type: "room" (default) or "addon" for non-room extras.'),
+                            'room_id' => $schema->integer()->min(1)->description('Room ID (for room items).'),
+                            'room_number' => $schema->string()->max(50)->description('Room number such as "102" (for room items).'),
+                            'description' => $schema->string()->max(255)->description('Charge description for addon items.'),
+                            'sac_code' => $schema->string()->max(20)->description('Optional HSN/SAC code (default 996311).'),
+                            'nights' => $schema->integer()->min(1)->description('Number of nights or quantity (minimum 1).')->required(),
+                            'base_rate' => $schema->number()->min(0)->description('Per-night rate or unit price in INR.'),
                             'gst_rate_id' => $schema->integer()->min(1)->description('GST rate ID (provide either gst_rate_id or gst_percentage).'),
                             'gst_percentage' => $schema->number()->min(0)->description('GST percentage such as 0, 5, 12, or 18 (provide either gst_percentage or gst_rate_id).'),
                             'discount_type' => $schema->string()->enum(['percentage', 'fixed'])->description('Optional discount type: percentage or fixed.'),
                             'discount_value' => $schema->number()->min(0)->description('Optional discount amount or percentage value.'),
                         ])->withoutAdditionalProperties())
                         ->min(1)
-                        ->description('One or more room line items.')
+                        ->description('One or more room or add-on line items.')
                         ->required(),
                     'adjustment' => $schema->number()->description('Optional signed rounding/adjustment amount in INR.'),
                     'applied_advance_ids' => $schema->array()
@@ -94,8 +97,11 @@ class CreateInvoicesTool extends AimsTool
             'invoices.*.source' => ['nullable', 'string', 'max:40'],
             'invoices.*.customer_notes' => ['nullable', 'string', 'max:2000'],
             'invoices.*.items' => ['required', 'array', 'min:1'],
+            'invoices.*.items.*.item_type' => ['nullable', 'in:room,addon'],
             'invoices.*.items.*.room_id' => ['nullable', 'integer', 'exists:rooms,id'],
             'invoices.*.items.*.room_number' => ['nullable', 'string', 'max:50'],
+            'invoices.*.items.*.description' => ['nullable', 'string', 'max:255'],
+            'invoices.*.items.*.sac_code' => ['nullable', 'string', 'max:20'],
             'invoices.*.items.*.nights' => ['required', 'integer', 'min:1'],
             'invoices.*.items.*.base_rate' => ['nullable', 'numeric', 'min:0'],
             'invoices.*.items.*.gst_rate_id' => ['nullable', 'integer', 'exists:gst_rates,id'],
@@ -127,22 +133,7 @@ class CreateInvoicesTool extends AimsTool
                         throw new InvalidArgumentException('check_out_date must be on or after check_in_date.');
                     }
 
-                    $inv['items'] = array_map(function (array $item): array {
-                        $room = $this->resolveRoom(
-                            isset($item['room_id']) ? (int) $item['room_id'] : null,
-                            $item['room_number'] ?? null,
-                        );
-                        $gstRate = $this->resolveGstRate(
-                            isset($item['gst_rate_id']) ? (int) $item['gst_rate_id'] : null,
-                            isset($item['gst_percentage']) ? (float) $item['gst_percentage'] : null,
-                        );
-
-                        return [
-                            ...$item,
-                            'room_id' => $room->id,
-                            'gst_rate_id' => $gstRate->id,
-                        ];
-                    }, $inv['items']);
+                    $inv['items'] = $this->resolveLineItems($inv['items']);
 
                     $inv['payment_method_id'] = $this->resolveAccountId(
                         isset($inv['payment_method_id']) ? (int) $inv['payment_method_id'] : null,

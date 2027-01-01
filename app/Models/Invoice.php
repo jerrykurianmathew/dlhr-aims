@@ -15,7 +15,7 @@ class Invoice extends Model
 
     public function items()
     {
-        return $this->hasMany(InvoiceItem::class);
+        return $this->hasMany(InvoiceItem::class)->orderBy('id');
     }
 
     public function advances()
@@ -31,6 +31,16 @@ class Invoice extends Model
     public function getClientDisplayNameAttribute()
     {
         return $this->client?->name ?? $this->client_name ?? 'N/A';
+    }
+
+    public function isCancelled(): bool
+    {
+        return ($this->status ?? 'active') === 'cancelled';
+    }
+
+    public function scopeActive($query)
+    {
+        return $query->where(fn ($q) => $q->whereNull('invoices.status')->orWhere('invoices.status', '!=', 'cancelled'));
     }
 
     public function whatsappPhone(): ?string

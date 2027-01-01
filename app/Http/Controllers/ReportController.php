@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Services\PeriodLockService;
 use App\Services\ReportService;
 use App\Support\IndianMoney;
 use Carbon\Carbon;
@@ -46,12 +47,16 @@ class ReportController extends Controller
         $endDate = $summary['endDate'];
 
         $gstData = $this->reportService->getGstFilingData($startDate, $endDate);
+        $hospitalityKpis = $this->reportService->getHospitalityKpis($startDate, $endDate);
+        $monthlyTrend = $this->reportService->getMonthlyTrend($endDate, 6);
+        $periodLockDate = app(PeriodLockService::class)->getLockDate();
 
-        // Combined GST Summary (B2B vs B2C)
+        // Combined GST Summary (B2B vs B2C, active invoices only)
         $gstSummary = InvoiceItem::join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
             ->join('gst_rates', 'gst_rates.id', '=', 'invoice_items.gst_rate_id')
             ->leftJoin('clients', 'clients.id', '=', 'invoices.client_id')
             ->whereBetween('invoices.invoice_date', [$startDate, $endDate])
+            ->where(fn ($q) => $q->whereNull('invoices.status')->orWhere('invoices.status', '!=', 'cancelled'))
             ->selectRaw("
                 gst_rates.rate_percentage,
                 CASE WHEN clients.gst_number IS NOT NULL AND clients.gst_number != '' THEN 'B2B' ELSE 'B2C' END as sale_type,
@@ -65,7 +70,7 @@ class ReportController extends Controller
             ->orderBy('gst_rates.rate_percentage')
             ->get();
 
-        $channelBreakdown = Invoice::whereBetween('invoice_date', [$startDate, $endDate])
+        $channelBreakdown = Invoice::active()->whereBetween('invoice_date', [$startDate, $endDate])
             ->selectRaw("COALESCE(NULLIF(source, ''), 'Unspecified') as channel, COUNT(*) as invoice_count, SUM(taxable_amount + COALESCE(adjustment, 0)) as revenue, SUM(total_amount) as gross_total")
             ->groupBy('channel')
             ->orderByDesc('revenue')
@@ -74,6 +79,9 @@ class ReportController extends Controller
         return view('reports.index', array_merge($summary, $gstData, compact(
             'gstSummary',
             'channelBreakdown',
+            'hospitalityKpis',
+            'monthlyTrend',
+            'periodLockDate',
         )));
     }
 
@@ -117,6 +125,7 @@ class ReportController extends Controller
         if ($canViewDrawings) {
             $files["11_Proprietor_Drawings_Ledger_{$startDate}_to_{$endDate}.csv"] = 'drawings-ledger';
         }
+        $files["12_GSTR3B_Table_4_Input_Tax_Credit_ITC_{$startDate}_to_{$endDate}.csv"] = 'gstr3b-itc';
 
         $tmpFile = tempnam(sys_get_temp_dir(), 'dlhr_ca_pack_');
         if ($tmpFile === false) {
@@ -159,6 +168,7 @@ class ReportController extends Controller
 
         $needsGst = in_array($type, [
             'gstr3b-summary',
+            'gstr3b-itc',
             'gstr1-b2b',
             'gstr1-b2c',
             'gstr1-hsn',
@@ -208,6 +218,59 @@ class ReportController extends Controller
                 '0.00',
                 '0.00',
             ]);
+
+            if (isset($s['itc_4_a'])) {
+                fputcsv($stream, [
+                    'Less: Table 4(A) Eligible Input Tax Credit (ITC)',
+                    number_format((float) $s['itc_4_a']['taxable'], 2, '.', ''),
+                    number_format((float) $s['itc_4_a']['igst'], 2, '.', ''),
+                    number_format((float) $s['itc_4_a']['cgst'], 2, '.', ''),
+                    number_format((float) $s['itc_4_a']['sgst'], 2, '.', ''),
+                    number_format((float) $s['itc_4_a']['total_tax'], 2, '.', ''),
+                ]);
+                fputcsv($stream, [
+                    'Estimated Net GST Payable in Cash',
+                    number_format((float) $s['net_cash_payable']['taxable'], 2, '.', ''),
+                    number_format((float) $s['net_cash_payable']['igst'], 2, '.', ''),
+                    number_format((float) $s['net_cash_payable']['cgst'], 2, '.', ''),
+                    number_format((float) $s['net_cash_payable']['sgst'], 2, '.', ''),
+                    number_format((float) $s['net_cash_payable']['total_tax'], 2, '.', ''),
+                ]);
+            }
+        } elseif ($type === 'gstr3b-itc') {
+            fputcsv($stream, [
+                'Date',
+                'Vendor Name',
+                'Vendor GSTIN',
+                'Vendor Bill No',
+                'Category',
+                'Place Of Supply',
+                'Gross Bill (INR)',
+                'Taxable Value (INR)',
+                'Integrated Tax / IGST (INR)',
+                'Central Tax / CGST (INR)',
+                'State/UT Tax / SGST (INR)',
+                'Total ITC (INR)',
+                'GSTIN Status',
+            ]);
+
+            foreach ($gstData['itcSummary']['items'] as $item) {
+                fputcsv($stream, [
+                    Carbon::parse($item->date)->format('d-M-Y'),
+                    $item->vendor_name,
+                    $item->vendor_gstin,
+                    $item->invoice_reference,
+                    $item->category_name,
+                    $item->place_of_supply,
+                    number_format((float) $item->gross_amount, 2, '.', ''),
+                    number_format((float) $item->taxable_value, 2, '.', ''),
+                    number_format((float) $item->igst, 2, '.', ''),
+                    number_format((float) $item->cgst, 2, '.', ''),
+                    number_format((float) $item->sgst, 2, '.', ''),
+                    number_format((float) $item->total_tax, 2, '.', ''),
+                    $item->missing_gstin ? 'Missing GSTIN' : 'OK',
+                ]);
+            }
         } elseif ($type === 'gstr1-b2b') {
             fputcsv($stream, [
                 'GSTIN/UIN of Recipient',
@@ -357,19 +420,34 @@ class ReportController extends Controller
                     $doc->net_issued,
                     $notes,
                 ]);
+
+                if (!empty($doc->sub_ranges) && count($doc->sub_ranges) > 1) {
+                    foreach (array_values($doc->sub_ranges) as $idx => $range) {
+                        fputcsv($stream, [
+                            $doc->nature . ' (Sub-Range ' . ($idx + 1) . ')',
+                            $range->from_serial,
+                            $range->to_serial,
+                            $range->total_count,
+                            $range->cancelled_count,
+                            $range->net_issued,
+                            'Continuous sub-range for GSTR-1 Table 13',
+                        ]);
+                    }
+                }
             }
         } elseif ($type === 'sales-register') {
             fputcsv($stream, [
                 'Invoice Number',
                 'Invoice Date',
+                'Status',
                 'Check-in Date',
                 'Check-out Date',
                 'Supply Type',
                 'Client / Guest',
                 'Client GSTIN',
                 'Place Of Supply',
-                'Rooms',
-                'Nights',
+                'Rooms / Items',
+                'Nights / Qty',
                 'Booking Source',
                 'Taxable Value (INR)',
                 'IGST (INR)',
@@ -388,7 +466,11 @@ class ReportController extends Controller
             foreach ($gstData['salesRegister'] as $inv) {
                 $gstin = trim((string) ($inv->client?->gst_number ?? ''));
                 $supplyType = $gstin !== '' ? 'B2B' : 'B2C';
-                $rooms = $inv->items->map(fn ($i) => $i->room?->room_number)->filter()->unique()->implode(', ');
+                $rooms = $inv->items
+                    ->map(fn ($i) => $i->isAddon() ? ($i->description ?: 'Add-on') : $i->room?->room_number)
+                    ->filter()
+                    ->unique()
+                    ->implode(', ');
                 $nights = (int) $inv->items->sum('nights');
                 $igst = round((float) ($inv->igst_amount ?? 0), 2);
                 $totalGst = round((float) $inv->gst_amount, 2);
@@ -400,6 +482,7 @@ class ReportController extends Controller
                 fputcsv($stream, [
                     $inv->invoice_number,
                     Carbon::parse($inv->invoice_date)->format('d-M-Y'),
+                    $inv->isCancelled() ? 'Cancelled' : 'Active',
                     $inv->check_in_date ? Carbon::parse($inv->check_in_date)->format('d-M-Y') : '',
                     $inv->check_out_date ? Carbon::parse($inv->check_out_date)->format('d-M-Y') : '',
                     $supplyType,
@@ -481,9 +564,13 @@ class ReportController extends Controller
             fputcsv($stream, [
                 'Date',
                 'Category',
+                'Vendor Name',
+                'Vendor GSTIN',
+                'Vendor Bill No',
                 'Description / Notes',
                 'Payment Method',
                 'Bank UTR / Reference',
+                'Input GST (INR)',
                 'Amount (INR)',
             ]);
 
@@ -497,9 +584,13 @@ class ReportController extends Controller
                 fputcsv($stream, [
                     $r->date,
                     $r->category->name ?? '',
+                    $r->vendor_name ?? '',
+                    $r->vendor_gstin ?? '',
+                    $r->invoice_reference ?? '',
                     $r->notes ?? '',
                     $r->paymentMethod->name ?? '',
                     $r->utr_number ?? '',
+                    number_format((float) ($r->gst_amount ?? 0), 2, '.', ''),
                     number_format((float) $r->amount, 2, '.', ''),
                 ]);
             }

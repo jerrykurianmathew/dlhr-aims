@@ -35,8 +35,8 @@ class ZohoReconcileController extends Controller
                 ->whereNull('zoho_payment_id')
                 ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '!=', 'cancelled'))
                 ->count(),
-            'invoices_failed' => Invoice::whereDate('invoice_date', '>=', $syncStartDate)->whereNotNull('zoho_sync_error')->count(),
-            'invoices_pending' => Invoice::whereDate('invoice_date', '>=', $syncStartDate)
+            'invoices_failed' => Invoice::active()->whereDate('invoice_date', '>=', $syncStartDate)->whereNotNull('zoho_sync_error')->count(),
+            'invoices_pending' => Invoice::active()->whereDate('invoice_date', '>=', $syncStartDate)
                 ->where(function ($q) {
                     $q->whereNull('zoho_invoice_id')
                         ->orWhereNotNull('zoho_sync_error')
@@ -51,7 +51,7 @@ class ZohoReconcileController extends Controller
         ];
 
         $failedAdvances = Advance::whereNotNull('zoho_sync_error')->orderBy('date', 'desc')->take(25)->get();
-        $failedInvoices = Invoice::whereNotNull('zoho_sync_error')->orderBy('invoice_date', 'desc')->take(25)->get();
+        $failedInvoices = Invoice::active()->whereNotNull('zoho_sync_error')->orderBy('invoice_date', 'desc')->take(25)->get();
         $failedExpenses = Expense::with('category')->whereNotNull('zoho_sync_error')->orderBy('date', 'desc')->take(25)->get();
 
         $reconciliation = null;

@@ -26,7 +26,7 @@ class GetReportSummaryTool extends AimsTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'period' => $schema->string()->enum(['daily', 'weekly', 'monthly', 'yearly', 'custom'])->description('Reporting period granularity (default: monthly).'),
+            'period' => $schema->string()->enum(['daily', 'weekly', 'monthly', 'yearly', 'fy', 'custom'])->description('Reporting period granularity (default: monthly). Use "fy" for Indian Financial Year (Apr 1 - Mar 31).'),
             'ref_date' => $schema->string()->description('Reference date (YYYY-MM-DD) for daily/weekly/monthly/yearly periods. Defaults to today.'),
             'start_date' => $schema->string()->description('Start date (YYYY-MM-DD), used when period is custom.'),
             'end_date' => $schema->string()->description('End date (YYYY-MM-DD), used when period is custom.'),
@@ -41,7 +41,7 @@ class GetReportSummaryTool extends AimsTool
         }
 
         $validated = $request->validate([
-            'period' => ['nullable', 'in:daily,weekly,monthly,yearly,custom'],
+            'period' => ['nullable', 'in:daily,weekly,monthly,yearly,fy,custom'],
             'ref_date' => ['nullable', 'date_format:Y-m-d'],
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
@@ -53,6 +53,8 @@ class GetReportSummaryTool extends AimsTool
             $validated['start_date'] ?? null,
             $validated['end_date'] ?? null,
         );
+
+        $kpis = $reportService->getHospitalityKpis($summary['startDate'], $summary['endDate']);
 
         return $this->jsonResponse([
             'period' => $summary['period'],
@@ -69,6 +71,7 @@ class GetReportSummaryTool extends AimsTool
             'owner_drawings' => round($summary['totalDrawings'], 2),
             'net_operational_profit' => round($summary['netIncome'], 2),
             'true_cash_flow' => round($summary['trueCashFlow'], 2),
+            'hospitality_kpis' => $kpis,
             'receipts_breakdown' => [
                 'total' => round($summary['totalGrossReceipts'], 2),
                 'cash' => round($summary['cashReceipts'], 2),

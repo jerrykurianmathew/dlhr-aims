@@ -29,7 +29,11 @@ class CreateExpensesTool extends AimsTool
                 ->items($schema->object([
                     'expense_category_id' => $schema->integer()->min(1)->description('Expense category ID (provide either expense_category_id or category_name).'),
                     'category_name' => $schema->string()->max(255)->description('Expense category name such as "Electricity", "Housekeeping", or "Maintenance" (provide either category_name or expense_category_id).'),
-                    'amount' => $schema->number()->min(0.01)->description('Expense amount in INR (minimum 0.01).')->required(),
+                    'amount' => $schema->number()->min(0.01)->description('Gross expense bill amount in INR (minimum 0.01).')->required(),
+                    'vendor_name' => $schema->string()->max(255)->description('Optional vendor/supplier name for GST ITC tracking.'),
+                    'vendor_gstin' => $schema->string()->max(20)->description('Optional vendor GSTIN for GSTR-3B Table 4 ITC.'),
+                    'invoice_reference' => $schema->string()->max(100)->description('Optional vendor bill/invoice number.'),
+                    'gst_amount' => $schema->number()->min(0)->description('Optional Input GST (ITC) included in the bill amount.'),
                     'date' => $schema->string()->description('Expense date in YYYY-MM-DD format (defaults to today).'),
                     'payment_method_id' => $schema->integer()->min(1)->description('Optional account ID (or use payment_method).'),
                     'payment_method' => $schema->string()->max(255)->description('Optional payment account name such as "Cash", "UPI", or "Bank".'),
@@ -65,6 +69,10 @@ class CreateExpensesTool extends AimsTool
             'expenses.*.expense_category_id' => ['nullable', 'integer', 'exists:expense_categories,id'],
             'expenses.*.category_name' => ['nullable', 'string', 'max:255'],
             'expenses.*.amount' => ['required', 'numeric', 'min:0.01'],
+            'expenses.*.vendor_name' => ['nullable', 'string', 'max:255'],
+            'expenses.*.vendor_gstin' => ['nullable', 'string', 'max:20'],
+            'expenses.*.invoice_reference' => ['nullable', 'string', 'max:100'],
+            'expenses.*.gst_amount' => ['nullable', 'numeric', 'min:0'],
             'expenses.*.date' => ['required', 'date_format:Y-m-d'],
             'expenses.*.payment_method_id' => ['nullable', 'integer', 'exists:accounts,id'],
             'expenses.*.payment_method' => ['nullable', 'string', 'max:255'],
@@ -109,22 +117,7 @@ class CreateExpensesTool extends AimsTool
             $amount = round((float) $expense->amount, 2);
             $totalAmount += $amount;
 
-            return [
-                'id' => $expense->id,
-                'date' => $expense->date,
-                'category_id' => $expense->expense_category_id,
-                'category' => $expense->category?->name,
-                'is_operational' => $expense->category ? (bool) $expense->category->is_operational : true,
-                'amount' => $amount,
-                'payment_method_id' => $expense->payment_method_id,
-                'payment_method' => $expense->paymentMethod?->name,
-                'utr_number' => $expense->utr_number,
-                'notes' => $expense->notes,
-                'zoho_synced' => !empty($expense->zoho_expense_id) && empty($expense->zoho_sync_error),
-                'zoho_expense_id' => $expense->zoho_expense_id,
-                'zoho_sync_type' => $expense->zoho_sync_type,
-                'zoho_sync_error' => $expense->zoho_sync_error,
-            ];
+            return $this->serializeExpense($expense);
         }, $expenses);
 
         $count = count($serialized);

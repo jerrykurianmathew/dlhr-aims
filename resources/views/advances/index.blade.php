@@ -25,8 +25,15 @@
                 <option value="zoho_pending" {{ ($statusFilter ?? '') === 'zoho_pending' ? 'selected' : '' }}>Zoho Pending</option>
                 <option value="zoho_failed" {{ ($statusFilter ?? '') === 'zoho_failed' ? 'selected' : '' }}>Zoho Failed</option>
             </select>
+            <select name="source" onchange="this.form.submit()" style="padding:8px 12px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
+                <option value="">All Channels</option>
+                @foreach(\App\Support\IndianMoney::BOOKING_SOURCES as $src)
+                    <option value="{{ $src }}" {{ ($sourceFilter ?? '') === $src ? 'selected' : '' }}>{{ $src }}</option>
+                @endforeach
+                <option value="__unspecified" {{ ($sourceFilter ?? '') === '__unspecified' ? 'selected' : '' }}>Unspecified</option>
+            </select>
             <button type="submit" style="padding:8px 14px; background:var(--bg-card); color:var(--text-main); border:1px solid var(--border-color); font-size:13px; font-weight:500; cursor:pointer; border-radius:2px">Search</button>
-            @if(($search ?? '') !== '' || ($statusFilter ?? '') !== '')
+            @if(($search ?? '') !== '' || ($statusFilter ?? '') !== '' || ($sourceFilter ?? '') !== '')
                 <a href="{{ route('advances.index') }}" style="font-size:12.5px; color:var(--text-muted); text-decoration:none">Reset</a>
             @endif
         </form>

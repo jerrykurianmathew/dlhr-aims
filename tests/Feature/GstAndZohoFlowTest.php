@@ -5,23 +5,34 @@ namespace Tests\Feature;
 use App\Mcp\Servers\AimsServer;
 use App\Mcp\Tools\AddInvoicePaymentTool;
 use App\Mcp\Tools\CancelAdvanceTool;
+use App\Mcp\Tools\CancelInvoiceTool;
 use App\Mcp\Tools\CreateAdvancesTool;
+use App\Mcp\Tools\CreateInvoiceTool;
+use App\Mcp\Tools\GetReportSummaryTool;
 use App\Mcp\Tools\UpdateAdvancesTool;
 use App\Mcp\Tools\UpdateAdvanceTool;
+use App\Mcp\Tools\UpdateExpensesTool;
+use App\Mcp\Tools\UpdateExpenseTool;
 use App\Mcp\Tools\UpdateInvoicesTool;
 use App\Mcp\Tools\UpdateInvoiceTool;
 use App\Models\Account;
+use App\Models\AccountTransfer;
 use App\Models\Advance;
 use App\Models\Client;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\GstRate;
+use App\Models\Invoice;
+use App\Models\RecurringExpense;
 use App\Models\Room;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\AccountLedgerService;
 use App\Services\AdvanceService;
 use App\Services\BookingOverlapService;
+use App\Services\ExpenseService;
 use App\Services\InvoiceService;
+use App\Services\PeriodLockService;
 use App\Services\ReportService;
 use App\Services\ZohoBooksService;
 use App\Support\IndianMoney;
@@ -1647,6 +1658,8 @@ class GstAndZohoFlowTest extends TestCase
         $csvDocs = $this->actingAs($caUser)->get('/reports/export/gstr1-docs?period=monthly&ref_date=2026-12-15')->assertOk()->streamedContent();
         $this->assertStringContainsString('INV-2612-0001,INV-2612-0003,2,0,2', $csvDocs);
         $this->assertStringContainsString('Missing serial(s): INV-2612-0002', $csvDocs);
+        $this->assertStringContainsString('Sub-Range 1', $csvDocs);
+        $this->assertStringContainsString('Sub-Range 2', $csvDocs);
 
         $csvSales = $this->actingAs($caUser)->get('/reports/export/sales-register?period=monthly&ref_date=2026-12-15')->assertOk()->streamedContent();
         $this->assertStringContainsString('INV-2612-0001', $csvSales);
@@ -1659,7 +1672,7 @@ class GstAndZohoFlowTest extends TestCase
         $this->assertStringContainsString('"Closing Unadjusted Advances",1,2100.00', $csvRf);
         $this->assertStringContainsString('"Info: Same-Period Cancelled Advances (excl. above)",1,525.00', $csvRf);
 
-        // Verify ZIP pack contains all 11 CSV files for CA user
+        // Verify ZIP pack contains all 12 CSV files for CA user
         $zipResp = $this->actingAs($caUser)
             ->get('/reports/export-ca-pack?period=monthly&ref_date=2026-12-15')
             ->assertOk();
@@ -1667,7 +1680,7 @@ class GstAndZohoFlowTest extends TestCase
         $zipPath = $zipResp->getFile()->getPathname();
         $zip = new \ZipArchive();
         $this->assertTrue($zip->open($zipPath) === true);
-        $this->assertSame(11, $zip->numFiles);
+        $this->assertSame(12, $zip->numFiles);
         $names = [];
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $names[] = $zip->getNameIndex($i);
@@ -1680,6 +1693,7 @@ class GstAndZohoFlowTest extends TestCase
         $this->assertContains('08_Full_Sales_Register_2026-12-01_to_2026-12-31.csv', $names);
         $this->assertContains('09_Advance_Roll_Forward_2026-12-01_to_2026-12-31.csv', $names);
         $this->assertContains('11_Proprietor_Drawings_Ledger_2026-12-01_to_2026-12-31.csv', $names);
+        $this->assertContains('12_GSTR3B_Table_4_Input_Tax_Credit_ITC_2026-12-01_to_2026-12-31.csv', $names);
     }
 
     public function test_sequential_numbering_has_no_gaps_after_rollback_and_source_inherits_or_defaults(): void
@@ -1779,5 +1793,489 @@ class GstAndZohoFlowTest extends TestCase
 
         $this->assertSame('RV-2701-0002', $adv2->receipt_number);
         $this->assertSame('Direct', $adv2->source);
+    }
+
+    public function test_financial_year_period_hospitality_kpis_and_trend(): void
+    {
+        $caUser = User::create([
+            'name' => 'CA FY User',
+            'email' => 'ca-fy@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_CA,
+        ]);
+
+        // Add a second room so total rooms = 2
+        Room::create([
+            'room_number' => '102',
+            'room_type' => 'Suite',
+            'base_rate' => 3000,
+            'status' => 'available',
+        ]);
+
+        $reportService = app(ReportService::class);
+        $fy = $reportService->resolvePeriod('fy', '2027-01-15');
+        $this->assertSame('2026-04-01', $fy['startDate']);
+        $this->assertSame('2027-03-31', $fy['endDate']);
+        $this->assertSame('FY 2026-27', $fy['label']);
+
+        // Create invoice on 2026-12-10 with 2 room nights (₹4,000) + 1 add-on (₹500)
+        app(InvoiceService::class)->createInvoice([
+            'invoice_date' => '2026-12-10',
+            'client_name' => 'KPI Guest',
+            'items' => [
+                [
+                    'item_type' => 'room',
+                    'room_id' => $this->room->id,
+                    'nights' => 2,
+                    'base_rate' => 2000.00,
+                    'gst_rate_id' => $this->gst5->id,
+                ],
+                [
+                    'item_type' => 'addon',
+                    'description' => 'Campfire',
+                    'sac_code' => '996311',
+                    'nights' => 1,
+                    'base_rate' => 500.00,
+                    'gst_rate_id' => $this->gst5->id,
+                ],
+            ],
+        ], false);
+
+        // Dec 2026: 2 rooms * 31 days = 62 available room-nights; 2 nights sold
+        $kpis = $reportService->getHospitalityKpis('2026-12-01', '2026-12-31');
+        $this->assertSame(2, $kpis['room_nights_sold']);
+        $this->assertEquals(4000.00, $kpis['room_revenue']);
+        $this->assertEquals(500.00, $kpis['addon_revenue']);
+        $this->assertEquals(2000.00, $kpis['adr']);
+        $this->assertEquals(round((2 / 62) * 100, 1), $kpis['occupancy_pct']);
+        $this->assertEquals(round(4000 / 62, 2), $kpis['revpar']);
+
+        $trend = $reportService->getMonthlyTrend('2026-12-31', 6);
+        $this->assertCount(6, $trend);
+        $this->assertEquals(4500.00, $trend[5]['revenue']);
+
+        // Web report renders FY preset, KPIs, and trend chart
+        $this->actingAs($caUser)
+            ->get('/reports?period=fy&ref_date=2027-01-15')
+            ->assertOk()
+            ->assertSee('FY 2026-27')
+            ->assertSee('Occupancy Rate')
+            ->assertSee('6-Month Trend');
+
+        // MCP get_report_summary supports period=fy and returns hospitality_kpis
+        AimsServer::actingAs($caUser)
+            ->tool(GetReportSummaryTool::class, [
+                'period' => 'fy',
+                'ref_date' => '2027-01-15',
+            ])
+            ->assertOk()
+            ->assertSee('FY 2026-27')
+            ->assertSee('hospitality_kpis');
+    }
+
+    public function test_period_lock_blocks_writes_before_or_on_lock_date_and_allows_after(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Lock',
+            'email' => 'admin-lock@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $cat = ExpenseCategory::create(['name' => 'Utilities', 'is_operational' => true]);
+        $invService = app(InvoiceService::class);
+        $advService = app(AdvanceService::class);
+        $expService = app(ExpenseService::class);
+        $lockService = app(PeriodLockService::class);
+        $ledgerService = app(AccountLedgerService::class);
+
+        // Create records on 2026-12-20 before locking
+        $inv = $invService->createInvoice([
+            'invoice_date' => '2026-12-20',
+            'client_name' => 'Locked Period Guest',
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+        $adv = $advService->createAdvance([
+            'date' => '2026-12-20',
+            'customer_name' => 'Locked Adv Guest',
+            'amount' => 1000.00,
+            'room_ids' => [$this->room->id],
+        ], false);
+        $exp = $expService->createExpense([
+            'date' => '2026-12-20',
+            'expense_category_id' => $cat->id,
+            'amount' => 500.00,
+            'payment_method_id' => $this->cashAccount->id,
+        ], $admin, false);
+
+        // Lock books up to 2026-12-31 via web endpoint
+        $this->actingAs($admin)
+            ->post('/settings/period-lock', ['books_locked_until' => '2026-12-31'])
+            ->assertRedirect();
+        $this->assertSame('2026-12-31', $lockService->getLockDate());
+
+        // Block create/edit/cancel on locked dates
+        foreach ([
+            fn () => $invService->createInvoice(['invoice_date' => '2026-12-31', 'client_name' => 'Blocked', 'items' => [['room_id' => $this->room->id, 'nights' => 1, 'base_rate' => 1000, 'gst_rate_id' => $this->gst5->id]]], false),
+            fn () => $invService->updateInvoice($inv, ['customer_notes' => 'Blocked'], false),
+            fn () => $invService->cancelInvoice($inv, 'Blocked', false),
+            fn () => $advService->createAdvance(['date' => '2026-12-25', 'customer_name' => 'Blocked', 'amount' => 500, 'room_ids' => [$this->room->id]], false),
+            fn () => $advService->updateAdvance($adv, ['notes' => 'Blocked'], false),
+            fn () => $advService->cancelAdvance($adv, 'Blocked', false),
+            fn () => $expService->createExpense(['date' => '2026-12-25', 'expense_category_id' => $cat->id, 'amount' => 100], $admin, false),
+            fn () => $expService->updateExpense($exp, ['notes' => 'Blocked'], $admin, false),
+            fn () => $ledgerService->createTransfer(['date' => '2026-12-25', 'from_account_id' => $this->cashAccount->id, 'to_account_id' => $this->bankAccount->id, 'amount' => 500], $admin),
+        ] as $fn) {
+            try {
+                $fn();
+                $this->fail('Expected period lock InvalidArgumentException.');
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('locked up to 2026-12-31', $e->getMessage());
+            }
+        }
+
+        // Delete via web blocked
+        $this->actingAs($admin)->delete("/invoices/{$inv->id}")->assertSessionHasErrors('invoice');
+        $this->actingAs($admin)->delete("/advances/{$adv->id}")->assertSessionHasErrors('advance');
+        $this->actingAs($admin)->delete("/expenses/{$exp->id}")->assertSessionHasErrors('expense');
+
+        // Post-lock date (2027-01-01) payment on old invoice and new invoice are allowed
+        $pay = $invService->addPayment($inv, [
+            'amount' => 500.00,
+            'payment_date' => '2027-01-01',
+            'payment_method_id' => $this->bankAccount->id,
+        ]);
+        $this->assertEquals(500.00, (float) $pay->amount);
+
+        $janInv = $invService->createInvoice([
+            'invoice_date' => '2027-01-01',
+            'client_name' => 'Open Period Guest',
+            'items' => [['room_id' => $this->room->id, 'nights' => 1, 'base_rate' => 2000, 'gst_rate_id' => $this->gst5->id]],
+        ], false);
+        $this->assertSame('INV-2701-0001', $janInv->invoice_number);
+
+        // Unlock allows editing Dec invoice again
+        $this->actingAs($admin)
+            ->post('/settings/period-lock', ['unlock' => 1])
+            ->assertRedirect();
+        $this->assertNull($lockService->getLockDate());
+
+        $invService->updateInvoice($inv, ['customer_notes' => 'Unlocked edit'], false);
+        $this->assertSame('Unlocked edit', $inv->fresh()->customer_notes);
+    }
+
+    public function test_cancel_invoice_releases_advances_voids_zoho_and_updates_table_13(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Cancel Inv',
+            'email' => 'admin-cancel-inv@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $adv = app(AdvanceService::class)->createAdvance([
+            'date' => '2027-01-01',
+            'booking_date' => '2027-01-02',
+            'customer_name' => 'Cancel Guest',
+            'amount' => 1050.00,
+            'gst_rate_id' => $this->gst5->id,
+            'payment_method_id' => $this->bankAccount->id,
+            'room_ids' => [$this->room->id],
+        ], false);
+
+        $inv = app(InvoiceService::class)->createInvoice([
+            'invoice_date' => '2027-01-02',
+            'client_name' => 'Cancel Guest',
+            'applied_advance_ids' => [$adv->id],
+            'items' => [[
+                'room_id' => $this->room->id,
+                'nights' => 1,
+                'base_rate' => 2000.00,
+                'gst_rate_id' => $this->gst5->id,
+            ]],
+        ], false);
+        $inv->update(['zoho_invoice_id' => 'Z_INV_VOID_1']);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            '*invoices/Z_INV_VOID_1/status/void*' => Http::response(['code' => 0, 'message' => 'voided']),
+        ]);
+
+        AimsServer::actingAs($admin)
+            ->tool(CancelInvoiceTool::class, [
+                'invoice_number' => $inv->invoice_number,
+                'reason' => 'Duplicate entry',
+            ])
+            ->assertOk()
+            ->assertSee('voided');
+
+        $inv->refresh();
+        $adv->refresh();
+
+        $this->assertTrue($inv->isCancelled());
+        $this->assertSame('Duplicate entry', $inv->cancel_reason);
+        $this->assertEquals(0.0, (float) $inv->balance_due);
+        $this->assertFalse((bool) $adv->is_consumed);
+        $this->assertSame('active', $adv->status);
+        $this->assertNull($adv->invoice_id);
+        Http::assertSent(fn ($req) => $req->method() === 'POST' && str_contains($req->url(), '/invoices/Z_INV_VOID_1/status/void'));
+
+        // Excluded from P&L, preserved in Table 13 cancelled count
+        $summary = app(ReportService::class)->getSummary('monthly', '2027-01-15');
+        $this->assertSame(0, $summary['invoiceCount']);
+        $this->assertEquals(0.0, $summary['actualRevenue']);
+
+        $gst = app(ReportService::class)->getGstFilingData('2027-01-01', '2027-01-31');
+        $invDoc = $gst['gstr1Documents'][0];
+        $this->assertSame(1, $invDoc->total_count);
+        $this->assertSame(1, $invDoc->cancelled_count);
+        $this->assertSame(0, $invDoc->net_issued);
+        $this->assertSame(0, $gst['gstr1Advances11b']->count());
+    }
+
+    public function test_expense_input_gst_itc_gstr3b_table_4_and_mcp_update_expense_with_zoho_sync(): void
+    {
+        Setting::set('zoho_auto_sync', '1');
+        $admin = User::create([
+            'name' => 'Admin ITC',
+            'email' => 'admin-itc@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $this->bankAccount->update(['zoho_account_id' => 'Z_BANK_1', 'zoho_payment_mode' => 'upi']);
+        $cat = ExpenseCategory::create([
+            'name' => 'Internet & WiFi',
+            'is_operational' => true,
+            'zoho_account_id' => 'Z_EXP_ACCT_1',
+        ]);
+
+        $expService = app(ExpenseService::class);
+        // Intra-state Kerala bill: ₹1,180 gross incl. ₹180 GST (₹90 CGST + ₹90 SGST)
+        $e1 = $expService->createExpense([
+            'date' => '2027-01-05',
+            'expense_category_id' => $cat->id,
+            'vendor_name' => 'Kerala Fiber Ltd',
+            'vendor_gstin' => '32ABCDE1234F1Z5',
+            'invoice_reference' => 'KF-001',
+            'amount' => 1180.00,
+            'gst_amount' => 180.00,
+            'payment_method_id' => $this->bankAccount->id,
+        ], $admin, false);
+
+        // Inter-state Karnataka bill: ₹2,360 gross incl. ₹360 IGST
+        $e2 = $expService->createExpense([
+            'date' => '2027-01-06',
+            'expense_category_id' => $cat->id,
+            'vendor_name' => 'OTA Cloud Pvt Ltd',
+            'vendor_gstin' => '29ABCDE1234F1Z5',
+            'invoice_reference' => 'OTA-99',
+            'amount' => 2360.00,
+            'gst_amount' => 360.00,
+            'payment_method_id' => $this->bankAccount->id,
+        ], $admin, false);
+
+        // Verify GSTR-3B Table 4 ITC calculation & CSV
+        $gst = app(ReportService::class)->getGstFilingData('2027-01-01', '2027-01-31');
+        $this->assertEquals(540.00, $gst['itcSummary']['total_tax']);
+        $this->assertEquals(360.00, $gst['itcSummary']['igst']);
+        $this->assertEquals(90.00, $gst['itcSummary']['cgst']);
+        $this->assertEquals(90.00, $gst['itcSummary']['sgst']);
+
+        $csvItc = $this->actingAs($admin)
+            ->get('/reports/export/gstr3b-itc?period=monthly&ref_date=2027-01-15')
+            ->assertOk()
+            ->streamedContent();
+        $this->assertStringContainsString('Kerala Fiber Ltd', $csvItc);
+        $this->assertStringContainsString('360.00,0.00,0.00,360.00', $csvItc);
+
+        // Link e1 to Zoho and test MCP update_expense auto-sync PUT
+        $e1->update(['zoho_expense_id' => 'Z_EXP_1', 'zoho_sync_type' => 'expense']);
+        Http::preventStrayRequests();
+        Http::fake([
+            '*expenses/Z_EXP_1*' => Http::response(['code' => 0, 'expense' => ['expense_id' => 'Z_EXP_1']]),
+            '*expenses' => Http::response(['code' => 0, 'expense' => ['expense_id' => 'Z_EXP_2']]),
+        ]);
+
+        AimsServer::actingAs($admin)
+            ->tool(UpdateExpenseTool::class, [
+                'expense_id' => $e1->id,
+                'notes' => 'Updated WiFi bill',
+                'amount' => 1298.00,
+                'gst_amount' => 198.00,
+            ])
+            ->assertOk()
+            ->assertSee('Also updated in Zoho Books');
+
+        $this->assertEquals(1298.00, (float) $e1->fresh()->amount);
+        $this->assertEquals(198.00, (float) $e1->fresh()->gst_amount);
+        Http::assertSent(fn ($req) => $req->method() === 'PUT' && str_contains($req->url(), '/expenses/Z_EXP_1'));
+
+        // Batch update atomic rollback check
+        AimsServer::actingAs($admin)
+            ->tool(UpdateExpensesTool::class, [
+                'expenses' => [
+                    ['expense_id' => $e2->id, 'notes' => 'Should rollback'],
+                    ['expense_id' => 999999, 'notes' => 'Missing'],
+                ],
+            ])
+            ->assertHasErrors();
+        $this->assertNull($e2->fresh()->notes);
+    }
+
+    public function test_invoice_addon_charges_zoho_payload_and_hsn_sac_summary(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Addon',
+            'email' => 'admin-addon@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        AimsServer::actingAs($admin)
+            ->tool(CreateInvoiceTool::class, [
+                'client_name' => 'Addon Guest',
+                'invoice_date' => '2027-01-10',
+                'items' => [
+                    [
+                        'room_number' => '101',
+                        'nights' => 1,
+                        'base_rate' => 2000.00,
+                        'gst_percentage' => 5,
+                    ],
+                    [
+                        'item_type' => 'addon',
+                        'description' => 'Breakfast Buffet',
+                        'sac_code' => '996331',
+                        'nights' => 2,
+                        'base_rate' => 300.00,
+                        'gst_percentage' => 5,
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertSee('Breakfast Buffet')
+            ->assertSee('996331');
+
+        $inv = Invoice::with('items.room')->latest('id')->firstOrFail();
+        $this->assertCount(2, $inv->items);
+        $this->assertEquals(2600.00, (float) $inv->taxable_amount);
+        $this->assertTrue($inv->items[1]->isAddon());
+        $this->assertNull($inv->items[1]->room_id);
+
+        // View & PDF render cleanly
+        $this->actingAs($admin)->get("/invoices/{$inv->id}")->assertOk()->assertSee('Breakfast Buffet');
+        $this->actingAs($admin)->get("/invoices/{$inv->id}/download")->assertOk();
+
+        // Table 12 splits SAC 996311 and 996331
+        $gst = app(ReportService::class)->getGstFilingData('2027-01-01', '2027-01-31');
+        $sacs = $gst['gstr1Hsn']->pluck('sac_code')->all();
+        $this->assertContains('996311', $sacs);
+        $this->assertContains('996331', $sacs);
+
+        // Zoho payload sends exact addon name and sac_code
+        $capturedPayload = null;
+        Http::preventStrayRequests();
+        Http::fake(function ($request) use (&$capturedPayload) {
+            if ($request->method() === 'POST' && str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/invoices')) {
+                $capturedPayload = $request->data();
+
+                return Http::response(['code' => 0, 'invoice' => ['invoice_id' => 'Z_INV_ADDON']]);
+            }
+
+            return Http::response(['code' => 0]);
+        });
+        Setting::set('zoho_walkin_contact_id', 'Z_WALKIN');
+        app(ZohoBooksService::class)->syncInvoice($inv);
+        $this->assertSame('Breakfast Buffet', $capturedPayload['line_items'][1]['name']);
+        $this->assertSame('996331', $capturedPayload['line_items'][1]['hsn_or_sac']);
+    }
+
+    public function test_account_opening_balances_contra_transfers_and_dashboard_widgets(): void
+    {
+        $admin = User::create([
+            'name' => 'Admin Transfers',
+            'email' => 'admin-transfers@example.com',
+            'password' => bcrypt('password'),
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $this->cashAccount->update(['opening_balance' => 1000.00, 'opening_balance_date' => '2027-01-01']);
+        $this->bankAccount->update(['opening_balance' => 5000.00, 'opening_balance_date' => '2027-01-01']);
+
+        // Unpaid invoice (cash = 0, balance due = 2,100) + paid cash invoice (2,100)
+        app(InvoiceService::class)->createInvoice([
+            'invoice_date' => '2027-01-02',
+            'client_name' => 'Due Guest',
+            'source' => 'Booking.com',
+            'items' => [['room_id' => $this->room->id, 'nights' => 1, 'base_rate' => 2000.00, 'gst_rate_id' => $this->gst5->id]],
+        ], false);
+        app(InvoiceService::class)->createInvoice([
+            'invoice_date' => '2027-01-02',
+            'client_name' => 'Cash Paid Guest',
+            'source' => 'Walk-in',
+            'payment_amount' => 2100.00,
+            'payment_method_id' => $this->cashAccount->id,
+            'items' => [['room_id' => $this->room->id, 'nights' => 1, 'base_rate' => 2000.00, 'gst_rate_id' => $this->gst5->id]],
+        ], false);
+
+        // Contra transfer: move ₹1,500 Cash -> Bank
+        $this->actingAs($admin)
+            ->post('/account-transfers', [
+                'date' => '2027-01-03',
+                'from_account_id' => $this->cashAccount->id,
+                'to_account_id' => $this->bankAccount->id,
+                'amount' => 1500.00,
+                'reference_number' => 'DEP-101',
+            ])
+            ->assertRedirect(route('account-transfers.index'));
+
+        $balances = app(AccountLedgerService::class)->getAccountBalances()->keyBy(fn ($b) => $b->account->id);
+        $this->assertEquals(1600.00, $balances[$this->cashAccount->id]->current_balance); // 1000 + 2100 - 1500
+        $this->assertEquals(6500.00, $balances[$this->bankAccount->id]->current_balance); // 5000 + 1500
+        $this->assertEquals(8100.00, $balances->sum('current_balance')); // Total cash+bank invariant
+
+        // Recurring bill due + log-due endpoint
+        $cat = ExpenseCategory::create(['name' => 'WiFi', 'is_operational' => true]);
+        RecurringExpense::create([
+            'name' => 'Monthly Fiber',
+            'expense_category_id' => $cat->id,
+            'amount' => 999.00,
+            'payment_method_id' => $this->bankAccount->id,
+            'day_of_month' => 1,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Open Receivables')
+            ->assertSee('Due Guest')
+            ->assertSee('Monthly Fiber');
+
+        $this->actingAs($admin)->post('/recurring-expenses/log-due')->assertRedirect();
+        $this->assertDatabaseHas('expenses', ['notes' => 'Monthly Fiber', 'amount' => 999.00]);
+
+        // Date-aware next-number endpoint & source filter
+        $this->actingAs($admin)
+            ->get('/invoices/next-number?date=2026-12-15')
+            ->assertOk()
+            ->assertJson(['invoice_number' => 'INV-2612-0001']);
+
+        $this->actingAs($admin)
+            ->get('/invoices?source=Booking.com')
+            ->assertOk()
+            ->assertSee('Due Guest')
+            ->assertDontSee('Cash Paid Guest');
+
+        $this->actingAs($admin)
+            ->get('/account-transfers')
+            ->assertOk()
+            ->assertSee('DEP-101');
     }
 }

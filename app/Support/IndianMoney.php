@@ -21,6 +21,30 @@ class IndianMoney
         'Other',
     ];
 
+    public const ADDON_PRESETS = [
+        ['description' => 'Extra Bed', 'sac_code' => '996311'],
+        ['description' => 'Campfire', 'sac_code' => '996311'],
+        ['description' => 'Food & Beverages / Breakfast', 'sac_code' => '996331'],
+        ['description' => 'Early Check-in / Late Check-out', 'sac_code' => '996311'],
+        ['description' => 'Sightseeing / Transport', 'sac_code' => '996412'],
+        ['description' => 'Laundry / Misc Charge', 'sac_code' => '999799'],
+    ];
+
+    /**
+     * Resolve GSTR-1 Table 12 description and UQC for a given SAC code.
+     *
+     * @return array{description: string, uqc: string}
+     */
+    public static function sacDescription(string $sac): array
+    {
+        return match (trim($sac)) {
+            '996311' => ['description' => 'Room Accommodation / Lodging Services', 'uqc' => 'DAY-DAYS'],
+            '996331' => ['description' => 'Food & Beverage Services', 'uqc' => 'NOS-NUMBERS'],
+            '996412' => ['description' => 'Sightseeing / Local Transport Services', 'uqc' => 'NOS-NUMBERS'],
+            default => ['description' => 'Other Hospitality / Ancillary Services', 'uqc' => 'NOS-NUMBERS'],
+        };
+    }
+
     private const ONES = [
         0 => '', 1 => 'One', 2 => 'Two', 3 => 'Three', 4 => 'Four', 5 => 'Five',
         6 => 'Six', 7 => 'Seven', 8 => 'Eight', 9 => 'Nine', 10 => 'Ten',

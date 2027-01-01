@@ -6,8 +6,10 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Account;
 use App\Services\ExpenseService;
+use App\Services\PeriodLockService;
 use App\Services\ZohoBooksService;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 use Throwable;
 
 class ExpenseController extends Controller
@@ -15,6 +17,7 @@ class ExpenseController extends Controller
     public function __construct(
         protected ExpenseService $expenseService,
         protected ZohoBooksService $zohoBooksService,
+        protected PeriodLockService $periodLockService,
     ) {}
     public function index(Request $request)
     {
@@ -97,9 +100,13 @@ class ExpenseController extends Controller
         $validated = $request->validate([
             'date' => 'required|date',
             'expense_category_id' => 'required|exists:expense_categories,id',
+            'vendor_name' => 'nullable|string|max:255',
+            'vendor_gstin' => 'nullable|string|max:20',
             'amount' => 'required|numeric|min:0.01',
+            'gst_amount' => 'nullable|numeric|min:0',
             'payment_method_id' => 'nullable|exists:accounts,id',
             'utr_number' => ($isDrawing ? 'required' : 'nullable') . '|string|max:100',
+            'invoice_reference' => 'nullable|string|max:100',
             'notes' => 'nullable|string',
             'receipt_image' => 'nullable|image|max:2048',
         ], [
@@ -110,7 +117,11 @@ class ExpenseController extends Controller
             $validated['receipt_image'] = $request->file('receipt_image')->store('receipts', 'public');
         }
 
-        $this->expenseService->createExpense($validated, $request->user());
+        try {
+            $this->expenseService->createExpense($validated, $request->user());
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['amount' => $e->getMessage()]);
+        }
 
         return redirect()->route('expenses.index')->with('success', 'Expense recorded successfully.');
     }
@@ -142,9 +153,13 @@ class ExpenseController extends Controller
         $validated = $request->validate([
             'date' => 'required|date',
             'expense_category_id' => 'required|exists:expense_categories,id',
+            'vendor_name' => 'nullable|string|max:255',
+            'vendor_gstin' => 'nullable|string|max:20',
             'amount' => 'required|numeric|min:0.01',
+            'gst_amount' => 'nullable|numeric|min:0',
             'payment_method_id' => 'nullable|exists:accounts,id',
             'utr_number' => ($isDrawing ? 'required' : 'nullable') . '|string|max:100',
+            'invoice_reference' => 'nullable|string|max:100',
             'notes' => 'nullable|string',
             'receipt_image' => 'nullable|image|max:2048',
         ], [
@@ -155,13 +170,23 @@ class ExpenseController extends Controller
             $validated['receipt_image'] = $request->file('receipt_image')->store('receipts', 'public');
         }
 
-        $expense->update($validated);
+        try {
+            $this->expenseService->updateExpense($expense, $validated, $request->user());
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->withErrors(['amount' => $e->getMessage()]);
+        }
 
         return redirect()->route('expenses.index')->with('success', 'Expense updated successfully.');
     }
 
     public function destroy(Expense $expense)
     {
+        try {
+            $this->periodLockService->assertNotLocked($expense->date, "delete expense #{$expense->id}");
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['expense' => $e->getMessage()]);
+        }
+
         $expense->delete();
         return redirect()->route('expenses.index')->with('success', 'Expense deleted successfully.');
     }
@@ -169,6 +194,14 @@ class ExpenseController extends Controller
     public function bulkDelete(Request $request)
     {
         $request->validate(['ids' => 'required|array']);
+        $expenses = \App\Models\Expense::whereIn('id', $request->ids)->get();
+        try {
+            foreach ($expenses as $exp) {
+                $this->periodLockService->assertNotLocked($exp->date, "delete expense #{$exp->id}");
+            }
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['expense' => $e->getMessage()]);
+        }
         \App\Models\Expense::whereIn('id', $request->ids)->delete();
         return redirect()->route('expenses.index')->with('success', 'Selected expenses deleted successfully.');
     }
@@ -180,6 +213,15 @@ class ExpenseController extends Controller
             'ids.*' => 'exists:expenses,id',
             'expense_category_id' => 'required|exists:expense_categories,id',
         ]);
+
+        $expenses = \App\Models\Expense::whereIn('id', $validated['ids'])->get();
+        try {
+            foreach ($expenses as $exp) {
+                $this->periodLockService->assertNotLocked($exp->date, "update expense #{$exp->id}");
+            }
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['expense' => $e->getMessage()]);
+        }
 
         \App\Models\Expense::whereIn('id', $validated['ids'])
             ->update(['expense_category_id' => $validated['expense_category_id']]);

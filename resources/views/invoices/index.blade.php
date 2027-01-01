@@ -24,6 +24,17 @@
                     <option value="">All</option>
                     <option value="paid" {{ ($statusFilter ?? request('status')) === 'paid' ? 'selected' : '' }}>Paid</option>
                     <option value="unpaid" {{ ($statusFilter ?? request('status')) === 'unpaid' ? 'selected' : '' }}>Balance Due</option>
+                    <option value="cancelled" {{ ($statusFilter ?? request('status')) === 'cancelled' ? 'selected' : '' }}>Cancelled</option>
+                </select>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:4px">
+                <label style="font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase">Source</label>
+                <select name="source" style="padding:7px 10px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
+                    <option value="">All Channels</option>
+                    @foreach(\App\Support\IndianMoney::BOOKING_SOURCES as $src)
+                        <option value="{{ $src }}" {{ ($sourceFilter ?? request('source')) === $src ? 'selected' : '' }}>{{ $src }}</option>
+                    @endforeach
+                    <option value="__unspecified" {{ ($sourceFilter ?? request('source')) === '__unspecified' ? 'selected' : '' }}>Unspecified</option>
                 </select>
             </div>
             <div style="display:flex; flex-direction:column; gap:4px">
@@ -44,7 +55,7 @@
                 <input type="date" name="end_date" value="{{ $endDate ?? request('end_date') }}" style="padding:7px 10px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)">
             </div>
             <button type="submit" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; font-size:13px; font-weight:500; cursor:pointer; border-radius:2px">Filter</button>
-            @if(request()->filled('search') || request()->filled('status') || request()->filled('zoho_status') || request()->filled('start_date') || request()->filled('end_date'))
+            @if(request()->filled('search') || request()->filled('status') || request()->filled('source') || request()->filled('zoho_status') || request()->filled('start_date') || request()->filled('end_date'))
                 <a href="{{ route('invoices.index') }}" style="padding:8px 10px; font-size:12.5px; color:var(--text-muted); text-decoration:none">Reset</a>
             @endif
         </form>
@@ -66,12 +77,16 @@
                 </thead>
                 <tbody>
                     @forelse ($invoices as $invoice)
-                        <tr style="border-bottom:1px solid oklch(0.28 0.02 60 / 0.08)" onmouseover="this.style.background='oklch(0.28 0.02 60 / 0.03)'" onmouseout="this.style.background='transparent'">
+                        @php $isCancelledInv = $invoice->isCancelled(); @endphp
+                        <tr style="border-bottom:1px solid oklch(0.28 0.02 60 / 0.08); {{ $isCancelledInv ? 'opacity:0.65;' : '' }}" onmouseover="this.style.background='oklch(0.28 0.02 60 / 0.03)'" onmouseout="this.style.background='transparent'">
                             @if(auth()->user()?->canWriteOperations())
                                 <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $invoice->id }}" onclick="toggleRow()"></td>
                             @endif
                             <td style="padding:12px 16px; font-weight:500; font-family:'IBM Plex Mono',monospace; color:var(--accent)">
-                                <a href="{{ route('invoices.show', $invoice) }}" style="text-decoration:none">{{ $invoice->invoice_number }}</a>
+                                <a href="{{ route('invoices.show', $invoice) }}" style="text-decoration:{{ $isCancelledInv ? 'line-through' : 'none' }}">{{ $invoice->invoice_number }}</a>
+                                @if($isCancelledInv)
+                                    <span style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20)">Cancelled</span>
+                                @else
                                 @php
                                     $hasUnappliedAdv = $invoice->advances->contains(fn ($a) => empty($a->zoho_applied_at));
                                     $hasAdvError = $invoice->advances->contains(fn ($a) => !empty($a->zoho_sync_error));
@@ -83,17 +98,18 @@
                                 @elseif($invoice->zoho_invoice_id)
                                     <span title="Synced to Zoho Books (ID: {{ $invoice->zoho_invoice_id }})" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.92 0.06 155); color:var(--accent)">Zoho ✓</span>
                                 @endif
+                                @endif
                             </td>
                             <td style="padding:12px 16px; font-variant-numeric:tabular-nums">{{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d/m/Y') }}</td>
                             <td style="padding:12px 16px;">{{ $invoice->client?->name ?? $invoice->client_name ?? '-' }}</td>
                             <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; font-weight:600">{{ number_format($invoice->total_amount, 2) }}</td>
-                            <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; color:{{ $invoice->balance_due > 0 ? 'oklch(0.6 0.15 20)' : 'var(--accent)' }}">{{ number_format($invoice->balance_due, 2) }}</td>
+                            <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; color:{{ $isCancelledInv ? 'var(--text-muted)' : ($invoice->balance_due > 0 ? 'oklch(0.6 0.15 20)' : 'var(--accent)') }}">{{ $isCancelledInv ? 'Cancelled' : number_format($invoice->balance_due, 2) }}</td>
                             <td style="padding:12px 16px; text-align:right">
                                 <a href="{{ route('invoices.show', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">View</a>
                                 <a href="{{ route('invoices.download', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">PDF</a>
-                                @if(auth()->user()?->canWriteOperations())
+                                @if(auth()->user()?->canWriteOperations() && !$isCancelledInv)
                                     <a href="{{ route('invoices.edit', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">Edit</a>
-                                    <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" style="display:inline" onsubmit="return confirm('Are you sure you want to delete this invoice?');">
+                                    <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" style="display:inline" onsubmit="return confirm('Delete this invoice permanently? Tip: use Cancel/Void on the invoice view page to keep GSTR-1 Table 13 serial numbers continuous.');">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" style="font-size:12px; color:oklch(0.6 0.15 20); background:transparent; border:none; padding:0; cursor:pointer">Delete</button>

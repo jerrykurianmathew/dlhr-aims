@@ -14,7 +14,7 @@
             <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Invoice {{ $invoice->invoice_number }}</h1>
         </div>
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap" class="noprint">
-            @if(auth()->user()?->canWriteOperations())
+            @if(auth()->user()?->canWriteOperations() && !$invoice->isCancelled())
                 @php
                     $zohoHasUnsyncedInitial = ((float) ($invoice->payment_amount ?? 0) > 0 && empty($invoice->zoho_payment_id));
                     $zohoHasUnsyncedSplit = ((float) ($invoice->split_payment_amount ?? 0) > 0 && empty($invoice->zoho_split_payment_id));
@@ -42,14 +42,20 @@
             <a href="{{ route('invoices.download', $invoice) }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">Download PDF</a>
             <a href="https://wa.me/{{ $invWaPhone ?? '' }}?text={{ urlencode($invWaText) }}" target="_blank" rel="noopener" style="padding:8px 14px; background:oklch(0.5 0.14 150); color:white; text-decoration:none; font-size:12.5px; font-weight:500; border-radius:2px">WhatsApp</a>
             <button onclick="window.print()" style="padding:8px 14px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--bg-button-hover)'" onmouseout="this.style.background='var(--bg-button)'">Print</button>
-            @if(auth()->user()?->canWriteOperations())
-                <form action="{{ route('invoices.destroy', $invoice) }}" method="POST" onsubmit="return confirm('{{ !empty($invoice->zoho_invoice_id) ? 'Delete this invoice? Warning: Zoho invoice ' . $invoice->zoho_invoice_id . ' will remain in Zoho Books unless you void it there.' : 'Delete this invoice?' }}');" style="display:inline">
-                    @csrf @method('DELETE')
-                    <button type="submit" style="padding:8px 14px; background:transparent; color:oklch(0.6 0.15 20); border:1px solid oklch(0.6 0.15 20 / 0.3); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px">Delete</button>
-                </form>
+            @if(auth()->user()?->canWriteOperations() && !$invoice->isCancelled())
+                <button type="button" onclick="document.getElementById('cancelInvoiceModal').style.display='flex'" style="padding:8px 14px; background:transparent; color:oklch(0.52 0.16 20); border:1px solid oklch(0.6 0.15 20 / 0.4); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px">Cancel / Void</button>
             @endif
         </div>
     </x-slot>
+
+    @if($invoice->isCancelled())
+    <div style="max-width:800px; margin:0 auto 16px; padding:12px 16px; background:oklch(0.95 0.05 20); border:1px solid oklch(0.7 0.14 20 / 0.6); color:oklch(0.38 0.15 20); font-size:13px; border-radius:2px">
+        <strong>INVOICE CANCELLED / VOIDED</strong>
+        @if($invoice->cancelled_at) on {{ \Carbon\Carbon::parse($invoice->cancelled_at)->format('d M Y, h:i A') }}@endif
+        @if($invoice->cancel_reason) — {{ $invoice->cancel_reason }}@endif
+        <div style="font-size:11.5px; margin-top:2px; opacity:0.85">Serial number is preserved in GSTR-1 Table 13 as Cancelled. Excluded from P&amp;L, GST liability, and open receivables.</div>
+    </div>
+    @endif
 
     @if($invoice->zoho_invoice_id || $invoice->zoho_sync_error)
     <div style="max-width:800px; margin:0 auto 16px; padding:12px 16px; background:var(--bg-card); border:1px solid {{ $invoice->zoho_sync_error ? 'oklch(0.6 0.15 20 / 0.5)' : 'var(--border-color)' }}; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; font-size:12.5px" class="noprint break-words">
@@ -141,7 +147,7 @@
                 <thead>
                     <tr style="border-bottom:1px solid var(--text-main)">
                         <th style="padding:10px 12px; text-align:left; font-weight:600">Description</th>
-                        <th style="padding:10px 12px; text-align:center; font-weight:600; white-space:nowrap">Nights</th>
+                        <th style="padding:10px 12px; text-align:center; font-weight:600; white-space:nowrap">Nights / Qty</th>
                         <th style="padding:10px 12px; text-align:right; font-weight:600; white-space:nowrap">Rate</th>
                         <th style="padding:10px 12px; text-align:right; font-weight:600; white-space:nowrap">Discount</th>
                         <th style="padding:10px 12px; text-align:right; font-weight:600; white-space:nowrap">Taxable</th>
@@ -153,8 +159,8 @@
                     @foreach($invoice->items as $item)
                         <tr style="border-bottom:1px solid var(--border-color)">
                             <td style="padding:12px">
-                                <div style="font-weight:500">Room {{ $item->room?->room_number ?? 'N/A' }}</div>
-                                <div style="font-size:12px; color:var(--text-muted)">{{ $item->room?->room_type ?? 'General' }}</div>
+                                <div style="font-weight:500">{{ $item->displayTitle() }}</div>
+                                <div style="font-size:12px; color:var(--text-muted)">{{ $item->displaySubtitle() }}</div>
                             </td>
                             <td style="padding:12px; text-align:center; white-space:nowrap">{{ $item->nights }}</td>
                             <td style="padding:12px; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap">₹{{ number_format($item->base_rate, 2) }}</td>
@@ -311,7 +317,7 @@
     <div class="noprint p-4 sm:p-8 md:p-10 mt-6 sm:mt-10" style="max-width:800px; margin-left:auto; margin-right:auto; background:var(--bg-card); box-shadow:0 1px 3px rgba(0,0,0,0.1)">
         <div class="flex justify-between items-center flex-wrap gap-3 mb-5">
             <h2 style="margin:0; font-family:'Source Serif 4',serif; font-size:20px; font-weight:600">Payment History</h2>
-            @if(auth()->user()?->canWriteOperations())
+            @if(auth()->user()?->canWriteOperations() && !$invoice->isCancelled())
                 <button onclick="document.getElementById('addPaymentModal').style.display='flex'" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); border:none; font-size:12.5px; font-weight:500; cursor:pointer; border-radius:2px">Add Payment</button>
             @endif
         </div>
@@ -399,6 +405,33 @@
             No additional payments recorded.
         </div>
         @endif
+    </div>
+
+    <!-- Cancel / Void Invoice Modal -->
+    <div id="cancelInvoiceModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; padding:16px; background:rgba(0,0,0,0.5); z-index:999; align-items:center; justify-content:center" class="noprint">
+        <div style="background:var(--bg-card); padding:24px; border-radius:4px; max-width:460px; width:100%; max-height:90vh; overflow-y:auto">
+            <h3 style="margin-top:0; font-family:'Source Serif 4',serif; font-size:20px; margin-bottom:8px">Cancel / Void Invoice</h3>
+            <p style="font-size:12.5px; color:var(--text-muted); margin-top:0; margin-bottom:16px">
+                Preserves <strong>{{ $invoice->invoice_number }}</strong> for GSTR-1 Table 13 as Cancelled, releases any linked advances back to Active, and excludes it from P&amp;L and GST liability.
+            </p>
+            <form action="{{ route('invoices.cancel', $invoice) }}" method="POST">
+                @csrf
+                <div style="margin-bottom:14px">
+                    <label style="display:block; margin-bottom:5px; font-weight:500; font-size:13px">Cancellation Reason</label>
+                    <textarea name="reason" rows="2" placeholder="e.g. Duplicate bill, guest billing name change..." style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main)"></textarea>
+                </div>
+                @if(!empty($invoice->zoho_invoice_id))
+                    <label style="display:flex; align-items:flex-start; gap:8px; font-size:12.5px; margin-bottom:18px; cursor:pointer">
+                        <input type="checkbox" name="void_in_zoho" value="1" checked style="margin-top:2px">
+                        <span>Also void synced invoice (<code>{{ $invoice->zoho_invoice_id }}</code>) in Zoho Books</span>
+                    </label>
+                @endif
+                <div style="display:flex; justify-content:flex-end; gap:10px">
+                    <button type="button" onclick="document.getElementById('cancelInvoiceModal').style.display='none'" style="padding:8px 14px; background:transparent; border:1px solid var(--border-color); cursor:pointer; border-radius:2px; color:var(--text-main)">Keep Active</button>
+                    <button type="submit" style="padding:8px 14px; background:oklch(0.52 0.16 20); color:white; border:none; cursor:pointer; border-radius:2px; font-weight:500">Confirm Cancel</button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <!-- Add Payment Modal -->
