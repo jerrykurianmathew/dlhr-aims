@@ -47,7 +47,7 @@
                 return Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             }
          }">
-        <form action="{{ route('advances.store') }}" method="POST" style="display:flex; flex-direction:column; gap:24px; background:var(--bg-card); padding:32px; border:1px solid var(--border-color); border-radius:2px">
+        <form action="{{ route('advances.store') }}" method="POST" class="p-4 sm:p-8" style="display:flex; flex-direction:column; gap:24px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px">
             @csrf
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">

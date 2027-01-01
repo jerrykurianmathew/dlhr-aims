@@ -146,9 +146,9 @@
                         <div style="font-size:12px; color:var(--text-muted); margin-top:2px">Blocks creating, editing, cancelling, or deleting invoices, advances, expenses, and transfers on or before the lock date.</div>
                     </div>
                     @if(!empty($periodLockDate))
-                        <span style="padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.95 0.06 85); color:oklch(0.42 0.12 60)">Locked up to {{ \Carbon\Carbon::parse($periodLockDate)->format('d M Y') }}</span>
+                        <span class="aims-pill" style="padding:3px 10px; font-size:11px; background:var(--badge-warn-bg); color:var(--badge-warn-fg)">Locked up to {{ \Carbon\Carbon::parse($periodLockDate)->format('d M Y') }}</span>
                     @else
-                        <span style="padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.92 0.06 155); color:var(--accent)">Unlocked</span>
+                        <span class="aims-pill" style="padding:3px 10px; font-size:11px; background:var(--badge-success-bg); color:var(--badge-success-fg)">Unlocked</span>
                     @endif
                 </div>
                 <div style="padding:16px 20px; display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; justify-content:space-between">
@@ -184,7 +184,7 @@
                     <h2 style="margin:0; font-size:15px; font-weight:600">GST Rates</h2>
                 </div>
                 <div style="padding:20px; display:flex; flex-direction:column; gap:16px">
-                    <form action="{{ route('settings.gst') }}" method="POST" style="display:flex; gap:10px">
+                    <form action="{{ route('settings.gst') }}" method="POST" style="display:flex; gap:10px; flex-wrap:wrap">
                         @csrf
                         <input type="number" step="0.01" name="rate_percentage" placeholder="e.g. 12.00" required style="flex:1; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main); min-width:0">
                         <button type="submit" style="padding:8px 16px; background:var(--text-main); color:var(--bg-card); font-size:13px; font-weight:500; border:none; border-radius:2px; cursor:pointer">Add</button>
@@ -212,7 +212,7 @@
                     <form action="{{ route('settings.expense-category') }}" method="POST" style="display:flex; flex-direction:column; gap:10px">
                         @csrf
                         <input type="text" name="name" placeholder="e.g. Electricity, Owner Drawings" required style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main)">
-                        <div style="display:flex; gap:10px">
+                        <div style="display:flex; gap:10px; flex-wrap:wrap">
                             <select name="is_operational" required style="flex:1; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main); min-width:0">
                                 <option value="1">Operational (Resort P&L)</option>
                                 <option value="0">Personal / Owner Drawings</option>
@@ -327,12 +327,12 @@
             <!-- Connection Status Banner -->
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:16px 20px; border-radius:2px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px">
                 <div>
-                    <div style="font-size:14px; font-weight:600; display:flex; align-items:center; gap:8px">
+                    <div style="font-size:14px; font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap">
                         Zoho Books Sync
                         @if($zohoSettings['connected'])
-                            <span style="padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.92 0.06 155); color:var(--accent)">Connected</span>
+                            <span class="aims-pill" style="padding:2px 8px; font-size:11px; background:var(--badge-success-bg); color:var(--badge-success-fg)">Connected</span>
                         @else
-                            <span style="padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.95 0.04 50); color:oklch(0.55 0.14 40)">Not Connected</span>
+                            <span class="aims-pill" style="padding:2px 8px; font-size:11px; background:var(--badge-warn-bg); color:var(--badge-warn-fg)">Not Connected</span>
                         @endif
                     </div>
                     <div style="font-size:12px; color:var(--text-muted); margin-top:4px">
@@ -501,7 +501,7 @@
                                             <td style="padding:10px 12px; font-weight:500">
                                                 {{ $category->name }}
                                                 @if(!$category->is_operational)
-                                                    <span style="margin-left:6px; padding:1px 6px; border-radius:10px; font-size:10.5px; background:oklch(0.92 0.05 60); color:oklch(0.45 0.12 50)">Owner Drawings</span>
+                                                    <span class="aims-pill" style="margin-left:6px; padding:1px 6px; font-size:10.5px; background:var(--badge-warn-bg); color:var(--badge-warn-fg)">Owner Drawings</span>
                                                 @endif
                                             </td>
                                             <td style="padding:10px 12px">
@@ -574,7 +574,7 @@
 
             <!-- Recent Zoho Sync Events -->
             <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px; overflow:hidden">
-                <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; gap:12px">
+                <div style="padding:16px 20px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap">
                     <h2 style="margin:0; font-size:15px; font-weight:600">Recent Zoho Sync Events</h2>
                     <a href="{{ route('event-logs.index', ['source' => 'zoho']) }}" style="font-size:12.5px; color:var(--accent); text-decoration:none; font-weight:500">View Full Event Log →</a>
                 </div>
@@ -592,15 +592,15 @@
                             @forelse($recentZohoEvents ?? [] as $ev)
                                 @php
                                     $evBadge = match ($ev->level) {
-                                        'success' => 'background:oklch(0.92 0.06 155); color:oklch(0.38 0.12 155);',
-                                        'error' => 'background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20);',
-                                        'warning' => 'background:oklch(0.95 0.05 60); color:oklch(0.45 0.13 50);',
-                                        default => 'background:var(--border-light); color:var(--text-muted);',
+                                        'success' => 'background:var(--badge-success-bg); color:var(--badge-success-fg);',
+                                        'error' => 'background:var(--badge-danger-bg); color:var(--badge-danger-fg);',
+                                        'warning' => 'background:var(--badge-warn-bg); color:var(--badge-warn-fg);',
+                                        default => 'background:var(--badge-neutral-bg); color:var(--badge-neutral-fg);',
                                     };
                                 @endphp
                                 <tr style="border-bottom:1px solid var(--border-color)">
                                     <td style="padding:9px 16px; white-space:nowrap; font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--text-muted)">{{ $ev->created_at?->timezone(config('app.timezone'))->format('d M H:i:s') }}</td>
-                                    <td style="padding:9px 16px"><span style="padding:2px 7px; border-radius:10px; font-size:10.5px; font-weight:600; text-transform:uppercase; {{ $evBadge }}">{{ $ev->level }}</span></td>
+                                    <td style="padding:9px 16px"><span class="aims-pill" style="padding:2px 7px; font-size:10.5px; text-transform:uppercase; {{ $evBadge }}">{{ $ev->level }}</span></td>
                                     <td style="padding:9px 16px; font-family:'IBM Plex Mono',monospace; font-size:11.5px">{{ $ev->event }}</td>
                                     <td style="padding:9px 16px; word-break:break-word">{{ $ev->message }}</td>
                                 </tr>
@@ -626,11 +626,11 @@
                     <div style="font-size:12.5px; color:var(--text-muted); line-height:1.45">Full access to all operations, total sums, financial/GST reports, Owner Drawings, and system/user settings.</div>
                 </div>
                 <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:16px; border-radius:2px">
-                    <div style="font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; color:oklch(0.45 0.12 150); margin-bottom:6px">2. Manager</div>
+                    <div style="font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-positive); margin-bottom:6px">2. Manager</div>
                     <div style="font-size:12.5px; color:var(--text-muted); line-height:1.45">Can create &amp; edit Invoices, Payments, Operational Expenses, Advances, Clients &amp; Rooms. <strong>No access</strong> to Reports, Total Sums, or Owner Drawings.</div>
                 </div>
                 <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:16px; border-radius:2px">
-                    <div style="font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; color:oklch(0.5 0.12 280); margin-bottom:6px">3. CA / Auditor</div>
+                    <div style="font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; color:var(--color-purple); margin-bottom:6px">3. CA / Auditor</div>
                     <div style="font-size:12.5px; color:var(--text-muted); line-height:1.45">Full access to all Reports &amp; GSTR-1/3B/Audit CSV Exports + <strong>view-only access</strong> to Invoices, PDFs, Receipts, Expenses &amp; Advances.</div>
                 </div>
             </div>
@@ -697,7 +697,7 @@
                                         <input x-show="editingUser" type="email" form="edit-user-{{ $u->id }}" name="email" value="{{ $u->email }}" required style="display:none; width:100%; padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-app); color:var(--text-main)">
                                     </td>
                                     <td style="padding:12px 16px">
-                                        <span x-show="!editingUser" style="padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; text-transform:uppercase; background:var(--border-light); color:var(--accent)">
+                                        <span x-show="!editingUser" class="aims-pill" style="padding:3px 10px; font-size:11px; text-transform:uppercase; background:var(--badge-neutral-bg); color:var(--accent)">
                                             {{ $u->roleLabel() }}
                                         </span>
                                         <div x-show="editingUser" style="display:none; gap:8px; align-items:center; flex-wrap:wrap">

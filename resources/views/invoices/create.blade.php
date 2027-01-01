@@ -25,22 +25,22 @@
                             </div>
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                                 <label style="font-size:12px; font-weight:500">Invoice Date *</label>
-                                <input type="date" name="invoice_date" x-model="invoice_date" @change="fetchAdvances(); calculateTotals()" required style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                <input type="date" name="invoice_date" x-model="invoice_date" @change="fetchAdvances(); calculateTotals()" required style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); color:var(--text-main)">
                             </div>
                         </div>
 
                         <div class="flex flex-col md:flex-row gap-4">
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                                 <label style="font-size:12px; font-weight:500">Check-in Date</label>
-                                <input type="date" name="check_in_date" x-model="check_in_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                <input type="date" name="check_in_date" x-model="check_in_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); color:var(--text-main)">
                             </div>
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                                 <label style="font-size:12px; font-weight:500">Check-out Date</label>
-                                <input type="date" name="check_out_date" x-model="check_out_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                <input type="date" name="check_out_date" x-model="check_out_date" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); color:var(--text-main)">
                             </div>
                             <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                                 <label style="font-size:12px; font-weight:500">Booking Source</label>
-                                <select name="source" x-model="source" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                <select name="source" x-model="source" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); color:var(--text-main)">
                                     <option value="">Unspecified</option>
                                     @foreach(\App\Support\IndianMoney::BOOKING_SOURCES as $src)
                                         <option value="{{ $src }}">{{ $src }}</option>
@@ -50,7 +50,7 @@
                         </div>
 
                         <div style="display:flex; flex-direction:column; gap:8px">
-                            <div style="display:flex; justify-content:space-between; align-items:center">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px">
                                 <label style="font-size:12px; font-weight:500">Client *</label>
                                 <div style="display:flex; gap:8px; font-size:11px">
                                     <button type="button" @click="clientMode = 'select'" :style="clientMode === 'select' ? 'font-weight:600; color:var(--text-main); text-decoration:underline' : 'color:var(--text-muted)'" style="background:none; border:none; padding:0; cursor:pointer">Select Existing</button>
@@ -60,19 +60,19 @@
                             </div>
 
                             <div x-show="clientMode === 'select'">
-                                <select name="client_id" x-model="selectedClientId" :disabled="clientMode !== 'select'" :required="clientMode === 'select'" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); width:100%">
+                                <select name="client_id" x-model="selectedClientId" :disabled="clientMode !== 'select'" :required="clientMode === 'select'" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); color:var(--text-main); width:100%">
                                     <option value="">Select a client...</option>
                                     @foreach($clients as $client)
                                         <option value="{{ $client->id }}" {{ old('client_id') == $client->id ? 'selected' : '' }}>{{ $client->name }} ({{ $client->phone ?? $client->email }})</option>
                                     @endforeach
                                 </select>
-                                <div x-show="isInterStateClient()" style="margin-top:4px; font-size:11.5px; color:oklch(0.42 0.14 250); font-weight:500">
+                                <div x-show="isInterStateClient()" style="margin-top:4px; font-size:11.5px; color:var(--color-info); font-weight:500">
                                     Inter-state GSTIN detected (outside Kerala 32) — saved invoice will charge <strong>IGST</strong> instead of CGST + SGST.
                                 </div>
                             </div>
 
                             <div x-show="clientMode === 'custom'" style="display:flex; flex-direction:column; gap:4px">
-                                <input type="text" name="client_name" x-model="customClientName" :disabled="clientMode !== 'custom'" :required="clientMode === 'custom'" placeholder="Enter client / guest name" value="{{ old('client_name') }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); width:100%">
+                                <input type="text" name="client_name" x-model="customClientName" :disabled="clientMode !== 'custom'" :required="clientMode === 'custom'" placeholder="Enter client / guest name" value="{{ old('client_name') }}" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); color:var(--text-main); width:100%">
                                 <span style="font-size:11px; color:var(--text-muted)">One-time client name for this invoice. Will not be saved into client directory.</span>
                             </div>
                         </div>
@@ -94,14 +94,14 @@
                         
                         <div style="padding:24px; display:flex; flex-direction:column; gap:20px">
                             <template x-for="(item, index) in items" :key="index">
-                                <div style="display:flex; flex-direction:column; gap:12px; padding:16px; border:1px dashed oklch(0.28 0.02 60 / 0.3); border-radius:4px; position:relative">
+                                <div style="display:flex; flex-direction:column; gap:12px; padding:16px; border:1px dashed var(--border-color); border-radius:4px; position:relative">
                                     <input type="hidden" :name="'items['+index+'][item_type]'" :value="item.item_type || 'room'">
                                     <button type="button" @click="removeItem(index)" style="position:absolute; top:12px; right:12px; background:transparent; border:none; color:oklch(0.6 0.15 20); font-size:18px; cursor:pointer; line-height:1" title="Remove">&times;</button>
                                     
                                     <div class="flex flex-col md:flex-row gap-3 md:items-end w-full">
                                         <div style="display:flex; flex-direction:column; gap:4px; flex:1" x-show="(item.item_type || 'room') === 'room'">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Room *</label>
-                                            <select x-model="item.room_id" :name="'items['+index+'][room_id]'" :disabled="(item.item_type || 'room') !== 'room'" :required="(item.item_type || 'room') === 'room'" @change="updateBaseRate(index, $event.target.value)" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
+                                            <select x-model="item.room_id" :name="'items['+index+'][room_id]'" :disabled="(item.item_type || 'room') !== 'room'" :required="(item.item_type || 'room') === 'room'" @change="updateBaseRate(index, $event.target.value)" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main); width:100%">
                                                 <option value="">Select room</option>
                                                 @foreach($rooms as $room)
                                                     <option value="{{ $room->id }}" data-rate="{{ $room->base_rate }}">Room {{ $room->room_number }} ({{ $room->room_type }})</option>
@@ -110,28 +110,26 @@
                                         </div>
                                         <div style="display:flex; flex-direction:column; gap:4px; flex:1.5" x-show="item.item_type === 'addon'">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Charge Description *</label>
-                                            <input type="text" list="addon-presets" x-model="item.description" :name="'items['+index+'][description]'" :disabled="item.item_type !== 'addon'" :required="item.item_type === 'addon'" @input="applyAddonPreset(index, $event.target.value)" placeholder="e.g. Extra Bed, Campfire, Breakfast" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
+                                            <input type="text" list="addon-presets" x-model="item.description" :name="'items['+index+'][description]'" :disabled="item.item_type !== 'addon'" :required="item.item_type === 'addon'" @input="applyAddonPreset(index, $event.target.value)" placeholder="e.g. Extra Bed, Campfire, Breakfast" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main); width:100%">
                                         </div>
-                                        <div style="display:flex; flex-direction:column; gap:4px; width:105px" x-show="item.item_type === 'addon'">
+                                        <div class="flex flex-col gap-1 w-full md:w-[105px] shrink-0" x-show="item.item_type === 'addon'">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">SAC Code</label>
-                                            <input type="text" x-model="item.sac_code" :name="'items['+index+'][sac_code]'" :disabled="item.item_type !== 'addon'" placeholder="996311" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; font-family:'IBM Plex Mono',monospace; background:var(--bg-card); width:100%">
+                                            <input type="text" x-model="item.sac_code" :name="'items['+index+'][sac_code]'" :disabled="item.item_type !== 'addon'" placeholder="996311" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; font-family:'IBM Plex Mono',monospace; background:var(--bg-card); color:var(--text-main); width:100%">
                                         </div>
                                         <div style="display:flex; flex-direction:column; gap:4px; flex:0.7">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)" x-text="item.item_type === 'addon' ? 'Qty *' : 'Nights *'"></label>
-                                            <input type="number" min="1" x-model="item.nights" :name="'items['+index+'][nights]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
+                                            <input type="number" min="1" x-model="item.nights" :name="'items['+index+'][nights]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main); width:100%">
                                         </div>
                                         <div style="display:flex; flex-direction:column; gap:4px; flex:0.9">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Rate (₹) *</label>
-                                            <input type="number" step="0.01" min="0" x-model="item.base_rate" :name="'items['+index+'][base_rate]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
+                                            <input type="number" step="0.01" min="0" x-model="item.base_rate" :name="'items['+index+'][base_rate]'" @input="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main); width:100%">
                                         </div>
                                     </div>
 
-                                    <div class="flex flex-col md:flex-row gap-3 md:items-end w-full">
-                                        <div style="display:flex; flex-direction:column; gap:4px; flex:1">
                                     <div class="flex flex-col md:flex-row gap-3 w-full">
                                         <div class="flex flex-col gap-1 flex-1">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Discount Type</label>
-                                            <select x-model="item.discount_type" :name="'items['+index+'][discount_type]'" @change="calculateTotals()" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
+                                            <select x-model="item.discount_type" :name="'items['+index+'][discount_type]'" @change="calculateTotals()" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main); width:100%">
                                                 <option value="">None</option>
                                                 <option value="percentage">Percentage (%)</option>
                                                 <option value="fixed">Fixed Amount (₹)</option>
@@ -139,11 +137,11 @@
                                         </div>
                                         <div class="flex flex-col gap-1 flex-1">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Discount Value</label>
-                                            <input type="number" step="0.01" min="0" x-model="item.discount_value" :name="'items['+index+'][discount_value]'" @input="calculateTotals()" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%" :disabled="!item.discount_type">
+                                            <input type="number" step="0.01" min="0" x-model="item.discount_value" :name="'items['+index+'][discount_value]'" @input="calculateTotals()" style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main); width:100%" :disabled="!item.discount_type">
                                         </div>
                                         <div class="flex flex-col gap-1 flex-1">
                                             <label style="font-size:11px; font-weight:500; color:var(--text-muted)">GST Rate *</label>
-                                            <select x-model="item.gst_rate_id" :name="'items['+index+'][gst_rate_id]'" @change="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); width:100%">
+                                            <select x-model="item.gst_rate_id" :name="'items['+index+'][gst_rate_id]'" @change="calculateTotals()" required style="padding:6px 8px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main); width:100%">
                                                 @foreach($gstRates as $rate)
                                                     <option value="{{ $rate->id }}" data-percent="{{ $rate->rate_percentage }}">{{ $rate->name }} ({{ $rate->rate_percentage }}%)</option>
                                                 @endforeach
@@ -165,7 +163,7 @@
                     
                     <div style="border:1px solid var(--border-color); background:var(--bg-card); padding:24px; display:flex; flex-direction:column; gap:16px">
                         <div style="font-size:14px; font-weight:600; border-bottom:1px solid var(--border-color); padding-bottom:8px">Customer Notes</div>
-                        <textarea name="customer_notes" rows="3" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); resize:vertical" placeholder="Any terms, conditions, or remarks for the customer..."></textarea>
+                        <textarea name="customer_notes" rows="3" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); color:var(--text-main); resize:vertical" placeholder="Any terms, conditions, or remarks for the customer..."></textarea>
                     </div>
                 </div>
 
@@ -196,7 +194,7 @@
                                 <span style="color:var(--text-muted)">Adjustment</span>
                                 <div style="display:flex; align-items:center;">
                                     <span style="font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; margin-right:4px;">₹</span>
-                                    <input type="number" step="0.01" name="adjustment" x-model="summary.adjustment" @input="calculateTotals()" style="width:70px; padding:4px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; font-family:'Source Serif 4',serif; text-align:right; background:var(--bg-card);" placeholder="0.00">
+                                    <input type="number" step="0.01" name="adjustment" x-model="summary.adjustment" @input="calculateTotals()" style="width:70px; padding:4px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; font-family:'Source Serif 4',serif; text-align:right; background:var(--bg-card); color:var(--text-main);" placeholder="0.00">
                                 </div>
                             </div>
                             <div style="height:1px; background:var(--border-color); margin:4px 0"></div>
@@ -222,7 +220,7 @@
                                         <div>
                                             <div style="font-weight:500; color:var(--text-main)">₹<span x-text="formatMoney(adv.amount)"></span> - <span x-text="adv.customer_name"></span> <span x-show="adv.receipt_number" style="font-family:'IBM Plex Mono',monospace; font-size:10.5px; color:var(--accent)" x-text="'(' + adv.receipt_number + ')'"></span></div>
                                             <div style="font-size:11px; color:var(--text-muted)">Paid on: <span x-text="adv.date"></span> <span x-show="adv.booking_date">| Booking: <span x-text="adv.booking_date"></span></span> <span x-show="parseFloat(adv.gst_amount || 0) > 0">| incl. ₹<span x-text="formatMoney(adv.gst_amount)"></span> GST</span></div>
-                                            <div x-show="hasClientMismatch(adv)" style="font-size:10.5px; color:oklch(0.45 0.14 45); margin-top:2px; font-weight:500">Client mismatch with invoice — match the advance's Client before Zoho sync.</div>
+                                            <div x-show="hasClientMismatch(adv)" style="font-size:10.5px; color:var(--color-warning); margin-top:2px; font-weight:500">Client mismatch with invoice — match the advance's Client before Zoho sync.</div>
                                         </div>
                                     </label>
                                 </template>
@@ -235,47 +233,49 @@
 
                             <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px">
                                 <label style="font-size:11px; font-weight:500; color:var(--text-muted)">Payment Date</label>
-                                <input type="date" name="payment_date" x-model="payment_date" @input="paymentDateManuallyEdited = true" @change="paymentDateManuallyEdited = true" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card)">
+                                <input type="date" name="payment_date" x-model="payment_date" @input="paymentDateManuallyEdited = true" @change="paymentDateManuallyEdited = true" style="padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); color:var(--text-main)">
                             </div>
                             
+                            <div style="overflow-x:auto">
                             <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:11px">
                                 <thead>
                                     <tr style="border-bottom:1px solid var(--border-color)">
-                                        <th style="text-align:left; padding:8px; font-weight:600; color:var(--text-muted); text-transform:uppercase">Deposit To</th>
-                                        <th style="text-align:right; padding:8px; font-weight:600; color:var(--text-muted); text-transform:uppercase">Amount Received</th>
+                                        <th style="text-align:left; padding:6px 4px; font-weight:600; color:var(--text-muted); text-transform:uppercase">Deposit To</th>
+                                        <th style="text-align:right; padding:6px 4px; font-weight:600; color:var(--text-muted); text-transform:uppercase">Amount Received</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <tr>
-                                        <td style="padding:8px">
-                                            <select name="payment_method_id" style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card)">
+                                        <td style="padding:6px 4px">
+                                            <select name="payment_method_id" style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main)">
                                                 <option value="">Pending / To be paid</option>
                                                 @foreach($accounts as $account)
                                                     <option value="{{ $account->id }}">{{ $account->name }}</option>
                                                 @endforeach
                                             </select>
                                         </td>
-                                        <td style="padding:8px">
-                                            <input type="number" step="0.01" min="0" name="payment_amount" x-model="summary.paymentAmount" @input="calculateTotals()" style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); text-align:right" placeholder="0.00">
+                                        <td style="padding:6px 4px">
+                                            <input type="number" step="0.01" min="0" name="payment_amount" x-model="summary.paymentAmount" @input="calculateTotals()" style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); color:var(--text-main); text-align:right" placeholder="0.00">
                                         </td>
                                     </tr>
                                     <tr x-show="showSplitPayment">
-                                        <td style="padding:8px">
-                                            <select name="split_payment_method_id" style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card)">
+                                        <td style="padding:6px 4px">
+                                            <select name="split_payment_method_id" style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:13px; background:var(--bg-card); color:var(--text-main)">
                                                 <option value="">Select Account</option>
                                                 @foreach($accounts as $account)
                                                     <option value="{{ $account->id }}">{{ $account->name }}</option>
                                                 @endforeach
                                             </select>
                                         </td>
-                                        <td style="padding:8px">
-                                            <input type="number" step="0.01" min="0" name="split_payment_amount" x-model="summary.splitAmount" @input="calculateTotals()" style="width:100%; padding:8px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); text-align:right" placeholder="0.00">
+                                        <td style="padding:6px 4px">
+                                            <input type="number" step="0.01" min="0" name="split_payment_amount" x-model="summary.splitAmount" @input="calculateTotals()" style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-card); color:var(--text-main); text-align:right" placeholder="0.00">
                                         </td>
                                     </tr>
                                 </tbody>
                             </table>
+                            </div>
                             
-                            <div style="display:flex; justify-content:space-between; align-items:flex-start; padding:0 8px">
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; padding:0 8px">
                                 <div>
                                     <button type="button" @click="showSplitPayment = true" x-show="!showSplitPayment" style="background:transparent; border:none; color:var(--text-main); font-size:12px; font-weight:500; cursor:pointer; display:flex; align-items:center; gap:4px; padding:4px 0">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
@@ -301,7 +301,7 @@
                         </div>
 
                         <div style="padding:16px 20px; border-top:1px solid var(--border-color)">
-                            <button type="submit" style="width:100%; padding:12px 16px; background:var(--accent); color:var(--bg-card); font-size:14px; font-weight:600; cursor:pointer; border:none; border-radius:2px; text-align:center" onmouseover="this.style.background='oklch(0.42 0.11 155)'" onmouseout="this.style.background='var(--accent)'" :disabled="items.length === 0">
+                            <button type="submit" style="width:100%; padding:12px 16px; background:var(--accent); color:white; font-size:14px; font-weight:600; cursor:pointer; border:none; border-radius:2px; text-align:center" onmouseover="this.style.background='var(--accent-hover)'" onmouseout="this.style.background='var(--accent)'" :disabled="items.length === 0">
                                 Save Invoice
                             </button>
                         </div>

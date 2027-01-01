@@ -26,7 +26,7 @@
             return Math.max(0, a - g).toFixed(2);
         }
     }">
-        <form action="{{ route('expenses.update', $expense) }}" method="POST" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:24px; background:var(--bg-card); padding:32px; border:1px solid var(--border-color); border-radius:2px">
+        <form action="{{ route('expenses.update', $expense) }}" method="POST" enctype="multipart/form-data" class="p-4 sm:p-8" style="display:flex; flex-direction:column; gap:24px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px">
             @csrf
             @method('PUT')
             

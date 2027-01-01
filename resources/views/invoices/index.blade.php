@@ -5,7 +5,7 @@
             <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Invoices</h1>
         </div>
         @if(auth()->user()?->canWriteOperations())
-        <div style="display:flex; align-items:center; gap:10px">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
             <button id="delete-selected-btn" onclick="submitBulkDelete()" style="display:none; padding:8px 14px; background:oklch(0.6 0.15 20); color:white; font-size:12.5px; font-weight:500; cursor:pointer; border:none; letter-spacing:0.01em; border-radius:2px;">Delete Selected</button>
             <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; text-decoration:none" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New invoice</a>
         </div>
@@ -78,33 +78,33 @@
                 <tbody>
                     @forelse ($invoices as $invoice)
                         @php $isCancelledInv = $invoice->isCancelled(); @endphp
-                        <tr style="border-bottom:1px solid oklch(0.28 0.02 60 / 0.08); {{ $isCancelledInv ? 'opacity:0.65;' : '' }}" onmouseover="this.style.background='oklch(0.28 0.02 60 / 0.03)'" onmouseout="this.style.background='transparent'">
+                        <tr style="border-bottom:1px solid var(--border-color); {{ $isCancelledInv ? 'opacity:0.65;' : '' }}" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
                             @if(auth()->user()?->canWriteOperations())
                                 <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $invoice->id }}" onclick="toggleRow()"></td>
                             @endif
-                            <td style="padding:12px 16px; font-weight:500; font-family:'IBM Plex Mono',monospace; color:var(--accent)">
+                            <td style="padding:12px 16px; font-weight:500; font-family:'IBM Plex Mono',monospace; color:var(--accent); white-space:nowrap">
                                 <a href="{{ route('invoices.show', $invoice) }}" style="text-decoration:{{ $isCancelledInv ? 'line-through' : 'none' }}">{{ $invoice->invoice_number }}</a>
                                 @if($isCancelledInv)
-                                    <span style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20)">Cancelled</span>
+                                    <span class="aims-pill" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; background:var(--badge-danger-bg); color:var(--badge-danger-fg)">Cancelled</span>
                                 @else
                                 @php
                                     $hasUnappliedAdv = $invoice->advances->contains(fn ($a) => empty($a->zoho_applied_at));
                                     $hasAdvError = $invoice->advances->contains(fn ($a) => !empty($a->zoho_sync_error));
                                 @endphp
                                 @if($invoice->zoho_sync_error || $hasAdvError)
-                                    <span title="{{ $invoice->zoho_sync_error ?: 'Advance sync error' }}" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.95 0.05 20); color:oklch(0.55 0.15 20)">Zoho !</span>
+                                    <span class="aims-pill" title="{{ $invoice->zoho_sync_error ?: 'Advance sync error' }}" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; background:var(--badge-danger-bg); color:var(--badge-danger-fg)">Zoho !</span>
                                 @elseif($invoice->zoho_invoice_id && $hasUnappliedAdv)
-                                    <span title="Advance credit not yet applied in Zoho Books" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.95 0.06 80); color:oklch(0.45 0.12 60)">Zoho ⏳</span>
+                                    <span class="aims-pill" title="Advance credit not yet applied in Zoho Books" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; background:var(--badge-warn-bg); color:var(--badge-warn-fg)">Zoho ⏳</span>
                                 @elseif($invoice->zoho_invoice_id)
-                                    <span title="Synced to Zoho Books (ID: {{ $invoice->zoho_invoice_id }})" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; font-weight:600; border-radius:10px; background:oklch(0.92 0.06 155); color:var(--accent)">Zoho ✓</span>
+                                    <span class="aims-pill" title="Synced to Zoho Books (ID: {{ $invoice->zoho_invoice_id }})" style="margin-left:6px; padding:1px 6px; font-family:'IBM Plex Sans',sans-serif; font-size:10px; background:var(--badge-success-bg); color:var(--badge-success-fg)">Zoho ✓</span>
                                 @endif
                                 @endif
                             </td>
-                            <td style="padding:12px 16px; font-variant-numeric:tabular-nums">{{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d/m/Y') }}</td>
+                            <td style="padding:12px 16px; font-variant-numeric:tabular-nums; white-space:nowrap">{{ \Carbon\Carbon::parse($invoice->invoice_date)->format('d/m/Y') }}</td>
                             <td style="padding:12px 16px;">{{ $invoice->client?->name ?? $invoice->client_name ?? '-' }}</td>
-                            <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; font-weight:600">{{ number_format($invoice->total_amount, 2) }}</td>
-                            <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; color:{{ $isCancelledInv ? 'var(--text-muted)' : ($invoice->balance_due > 0 ? 'oklch(0.6 0.15 20)' : 'var(--accent)') }}">{{ $isCancelledInv ? 'Cancelled' : number_format($invoice->balance_due, 2) }}</td>
-                            <td style="padding:12px 16px; text-align:right">
+                            <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap">{{ number_format($invoice->total_amount, 2) }}</td>
+                            <td style="padding:12px 16px; font-family:'Source Serif 4',serif; font-variant-numeric:tabular-nums; white-space:nowrap; color:{{ $isCancelledInv ? 'var(--text-muted)' : ($invoice->balance_due > 0 ? 'var(--color-negative)' : 'var(--accent)') }}">{{ $isCancelledInv ? 'Cancelled' : number_format($invoice->balance_due, 2) }}</td>
+                            <td style="padding:12px 16px; text-align:right; white-space:nowrap">
                                 <a href="{{ route('invoices.show', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">View</a>
                                 <a href="{{ route('invoices.download', $invoice) }}" style="font-size:12px; color:var(--accent); margin-right:10px">PDF</a>
                                 @if(auth()->user()?->canWriteOperations() && !$isCancelledInv)

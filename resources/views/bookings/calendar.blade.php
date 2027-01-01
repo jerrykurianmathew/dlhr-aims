@@ -25,8 +25,8 @@
                         <a href="{{ route('bookings.calendar', ['start' => $start->toDateString(), 'days' => $d]) }}" style="padding:4px 10px; border:1px solid var(--border-color); border-radius:2px; text-decoration:none; font-size:11.5px; background:{{ $daysCount === $d ? 'var(--text-main)' : 'var(--bg-card)' }}; color:{{ $daysCount === $d ? 'var(--bg-card)' : 'var(--text-main)' }}">{{ $label }}</a>
                     @endforeach
                 </div>
-                <span style="display:inline-flex; align-items:center; gap:5px"><span style="width:10px; height:10px; border-radius:2px; background:#e3f2fd; border:1px solid #90caf9"></span> Active Advance</span>
-                <span style="display:inline-flex; align-items:center; gap:5px"><span style="width:10px; height:10px; border-radius:2px; background:#e8f5e9; border:1px solid #a5d6a7"></span> Consumed / Invoiced</span>
+                <span style="display:inline-flex; align-items:center; gap:5px"><span style="width:10px; height:10px; border-radius:2px; background:var(--cal-active-bg); border:1px solid var(--cal-active-bd)"></span> Active Advance</span>
+                <span style="display:inline-flex; align-items:center; gap:5px"><span style="width:10px; height:10px; border-radius:2px; background:var(--cal-consumed-bg); border:1px solid var(--cal-consumed-bd)"></span> Consumed / Invoiced</span>
             </div>
         </div>
 
@@ -40,7 +40,7 @@
                                 $isToday = $date->isToday();
                                 $isWeekend = $date->isWeekend();
                             @endphp
-                            <th style="padding:8px 6px; text-align:center; min-width:74px; border-right:1px solid var(--border-light); font-weight:{{ $isToday ? '700' : '500' }}; background:{{ $isToday ? 'oklch(0.92 0.04 220)' : ($isWeekend ? 'var(--hover-bg)' : 'transparent') }}; color:{{ $isToday ? 'var(--text-main)' : 'var(--text-muted)' }}">
+                            <th style="padding:8px 6px; text-align:center; min-width:74px; border-right:1px solid var(--border-light); font-weight:{{ $isToday ? '700' : '500' }}; background:{{ $isToday ? 'var(--cal-today-th-bg)' : ($isWeekend ? 'var(--hover-bg)' : 'transparent') }}; color:{{ $isToday ? 'var(--text-main)' : 'var(--text-muted)' }}">
                                 <div style="font-size:9.5px; text-transform:uppercase; letter-spacing:0.05em">{{ $date->format('D') }}</div>
                                 <div style="font-family:'IBM Plex Mono',monospace; font-size:12px">{{ $date->format('d M') }}</div>
                             </th>
@@ -61,19 +61,19 @@
                                     $isOverlap = count($entries) > 1;
                                     $isToday = $date->isToday();
                                 @endphp
-                                <td style="padding:4px; vertical-align:top; border-right:1px solid var(--border-light); background:{{ $isOverlap ? 'oklch(0.95 0.05 20)' : ($isToday ? 'oklch(0.97 0.02 220)' : 'transparent') }}">
+                                <td style="padding:4px; vertical-align:top; border-right:1px solid var(--border-light); background:{{ $isOverlap ? 'var(--cal-overlap-bg)' : ($isToday ? 'var(--cal-today-td-bg)' : 'transparent') }}">
                                     @foreach($entries as $entry)
                                         @php
-                                            $bg = $entry['type'] === 'active' ? '#e3f2fd' : '#e8f5e9';
-                                            $fg = $entry['type'] === 'active' ? '#0d47a1' : '#1b5e20';
-                                            $bd = $entry['type'] === 'active' ? '#90caf9' : '#a5d6a7';
+                                            $bg = $entry['type'] === 'active' ? 'var(--cal-active-bg)' : 'var(--cal-consumed-bg)';
+                                            $fg = $entry['type'] === 'active' ? 'var(--cal-active-fg)' : 'var(--cal-consumed-fg)';
+                                            $bd = $entry['type'] === 'active' ? 'var(--cal-active-bd)' : 'var(--cal-consumed-bd)';
                                         @endphp
                                         <a href="{{ $entry['url'] }}" title="{{ $entry['ref'] }} — {{ $entry['label'] }}@if($isOverlap) (OVERLAP!) @endif" style="display:block; margin-bottom:2px; padding:3px 5px; border-radius:2px; background:{{ $bg }}; color:{{ $fg }}; border:1px solid {{ $bd }}; text-decoration:none; font-size:10.5px; font-weight:600; max-width:96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
                                             {{ $entry['label'] }}
                                         </a>
                                     @endforeach
                                     @if($isOverlap)
-                                        <div style="font-size:9px; color:oklch(0.45 0.16 20); font-weight:700; text-transform:uppercase">Overlap</div>
+                                        <div style="font-size:9px; color:var(--color-negative); font-weight:700; text-transform:uppercase">Overlap</div>
                                     @endif
                                 </td>
                             @endforeach

@@ -49,10 +49,10 @@
                     @forelse($logs as $log)
                         @php
                             $levelStyles = match ($log->level) {
-                                'success' => 'background:oklch(0.92 0.06 155); color:oklch(0.38 0.12 155);',
-                                'error' => 'background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20);',
-                                'warning' => 'background:oklch(0.95 0.05 60); color:oklch(0.45 0.13 50);',
-                                default => 'background:var(--border-light); color:var(--text-muted);',
+                                'success' => 'background:var(--badge-success-bg); color:var(--badge-success-fg);',
+                                'error' => 'background:var(--badge-danger-bg); color:var(--badge-danger-fg);',
+                                'warning' => 'background:var(--badge-warn-bg); color:var(--badge-warn-fg);',
+                                default => 'background:var(--badge-neutral-bg); color:var(--badge-neutral-fg);',
                             };
                         @endphp
                         <tr style="border-bottom:1px solid var(--border-color); vertical-align:top">
@@ -61,8 +61,8 @@
                             </td>
                             <td style="padding:12px 16px; white-space:nowrap">
                                 <div style="display:flex; gap:6px; align-items:center">
-                                    <span style="padding:2px 7px; border-radius:2px; font-size:10.5px; font-weight:600; text-transform:uppercase; background:var(--border-light); color:var(--text-main)">{{ $log->source }}</span>
-                                    <span style="padding:2px 8px; border-radius:12px; font-size:10.5px; font-weight:600; text-transform:uppercase; {{ $levelStyles }}">{{ $log->level }}</span>
+                                    <span style="padding:2px 7px; border-radius:2px; font-size:10.5px; font-weight:600; text-transform:uppercase; white-space:nowrap; background:var(--border-light); color:var(--text-main)">{{ $log->source }}</span>
+                                    <span class="aims-pill" style="padding:2px 8px; font-size:10.5px; text-transform:uppercase; {{ $levelStyles }}">{{ $log->level }}</span>
                                 </div>
                             </td>
                             <td style="padding:12px 16px; white-space:nowrap">

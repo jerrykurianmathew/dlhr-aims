@@ -50,13 +50,13 @@
          }">
 
         @if(!empty($advance->zoho_payment_id))
-            <div style="padding:12px 16px; border:1px solid oklch(0.75 0.1 70 / 0.6); background:oklch(0.96 0.04 85); color:oklch(0.38 0.09 65); font-size:12.5px; border-radius:2px">
+            <div style="padding:12px 16px; border:1px solid var(--alert-warn-bd); background:var(--alert-warn-bg); color:var(--alert-warn-fg); font-size:12.5px; border-radius:2px">
                 <strong>Already synced to Zoho Books</strong> (Payment ID: <code style="font-family:'IBM Plex Mono',monospace">{{ $advance->zoho_payment_id }}</code>).
                 Changes to amount, receipt date, GST rate, client, or payment method here will <strong>not</strong> update the existing Zoho receipt voucher automatically.
             </div>
         @endif
 
-        <form action="{{ route('advances.update', $advance) }}" method="POST" style="display:flex; flex-direction:column; gap:24px; background:var(--bg-card); padding:32px; border:1px solid var(--border-color); border-radius:2px">
+        <form action="{{ route('advances.update', $advance) }}" method="POST" class="p-4 sm:p-8" style="display:flex; flex-direction:column; gap:24px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:2px">
             @csrf
             @method('PUT')
 

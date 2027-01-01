@@ -29,7 +29,7 @@
                 @endphp
                 <form action="{{ route('invoices.sync-zoho', $invoice) }}" method="POST" style="display:inline; margin:0">
                     @csrf
-                    <button type="submit" style="padding:8px 14px; background:{{ !empty($invoice->zoho_sync_error) ? 'oklch(0.6 0.15 20)' : ($zohoNeedsSync ? 'var(--bg-button)' : 'oklch(0.92 0.06 155)') }}; color:{{ !empty($invoice->zoho_sync_error) ? 'white' : ($zohoNeedsSync ? 'var(--text-main)' : 'var(--accent)') }}; border:1px solid {{ !empty($invoice->zoho_sync_error) ? 'oklch(0.6 0.15 20)' : 'var(--border-color)' }}; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px">{{ $zohoBtnLabel }}</button>
+                    <button type="submit" style="padding:8px 14px; background:{{ !empty($invoice->zoho_sync_error) ? 'oklch(0.6 0.15 20)' : ($zohoNeedsSync ? 'var(--bg-button)' : 'var(--badge-success-bg)') }}; color:{{ !empty($invoice->zoho_sync_error) ? 'white' : ($zohoNeedsSync ? 'var(--text-main)' : 'var(--badge-success-fg)') }}; border:1px solid {{ !empty($invoice->zoho_sync_error) ? 'oklch(0.6 0.15 20)' : 'var(--border-color)' }}; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px">{{ $zohoBtnLabel }}</button>
                 </form>
                 <a href="{{ route('invoices.create') }}" style="padding:8px 14px; background:var(--accent); color:white; text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--accent-hover)'" onmouseout="this.style.background='var(--accent)'">+ New Invoice</a>
                 <a href="{{ route('invoices.edit', $invoice) }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); text-decoration:none; font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">Edit Invoice</a>
@@ -49,7 +49,7 @@
     </x-slot>
 
     @if($invoice->isCancelled())
-    <div style="max-width:800px; margin:0 auto 16px; padding:12px 16px; background:oklch(0.95 0.05 20); border:1px solid oklch(0.7 0.14 20 / 0.6); color:oklch(0.38 0.15 20); font-size:13px; border-radius:2px">
+    <div style="max-width:800px; margin:0 auto 16px; padding:12px 16px; background:var(--alert-danger-bg); border:1px solid var(--alert-danger-bd); color:var(--alert-danger-fg); font-size:13px; border-radius:2px">
         <strong>INVOICE CANCELLED / VOIDED</strong>
         @if($invoice->cancelled_at) on {{ \Carbon\Carbon::parse($invoice->cancelled_at)->format('d M Y, h:i A') }}@endif
         @if($invoice->cancel_reason) — {{ $invoice->cancel_reason }}@endif
@@ -346,11 +346,11 @@
                             <td style="padding:10px 12px">{{ $adv->paymentMethod->name ?? 'N/A' }}</td>
                             <td style="padding:10px 12px">
                                 @if(!empty($adv->zoho_applied_at))
-                                    <span style="padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; background:oklch(0.92 0.06 155); color:oklch(0.38 0.12 155)">Applied</span>
+                                    <span class="aims-pill" style="padding:2px 8px; font-size:11px; background:var(--badge-success-bg); color:var(--badge-success-fg)">Applied</span>
                                 @elseif(!empty($adv->zoho_payment_id))
-                                    <span style="padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; background:oklch(0.93 0.04 230); color:oklch(0.4 0.12 240)">Synced</span>
+                                    <span class="aims-pill" style="padding:2px 8px; font-size:11px; background:var(--badge-info-bg); color:var(--badge-info-fg)">Synced</span>
                                 @elseif(!empty($adv->zoho_sync_error))
-                                    <span title="{{ $adv->zoho_sync_error }}" style="padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20)">Failed</span>
+                                    <span class="aims-pill" title="{{ $adv->zoho_sync_error }}" style="padding:2px 8px; font-size:11px; background:var(--badge-danger-bg); color:var(--badge-danger-fg)">Failed</span>
                                 @else
                                     <span style="font-size:12px; color:var(--text-muted)">Pending</span>
                                 @endif

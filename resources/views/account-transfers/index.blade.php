@@ -8,7 +8,7 @@
 
     <div style="display:flex; flex-direction:column; gap:20px">
         @if(!empty($periodLockDate))
-            <div style="padding:10px 14px; border:1px solid oklch(0.75 0.1 70 / 0.5); background:oklch(0.96 0.04 85); color:oklch(0.35 0.09 65); font-size:12.5px; border-radius:2px">
+            <div style="padding:10px 14px; border:1px solid var(--alert-warn-bd); background:var(--alert-warn-bg); color:var(--alert-warn-fg); font-size:12.5px; border-radius:2px">
                 <strong>Period Lock Active:</strong> Books are locked up to <strong>{{ \Carbon\Carbon::parse($periodLockDate)->format('d M Y') }}</strong>. Transfers on or before that date cannot be added or deleted.
             </div>
         @endif
@@ -18,7 +18,7 @@
                 @foreach($balances as $bal)
                     <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:16px 18px; border-radius:2px; display:flex; flex-direction:column; gap:6px">
                         <div style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); font-weight:600">{{ $bal->account->name }}</div>
-                        <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; color:{{ $bal->current_balance >= 0 ? 'var(--text-main)' : 'oklch(0.5 0.15 20)' }}">
+                        <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; color:{{ $bal->current_balance >= 0 ? 'var(--text-main)' : 'var(--color-negative)' }}">
                             ₹{{ number_format($bal->current_balance, 2) }}
                         </div>
                         <div style="font-size:11px; color:var(--text-muted)">
@@ -104,8 +104,8 @@
                     @forelse($transfers as $tr)
                         <tr style="border-bottom:1px solid var(--border-color)">
                             <td style="padding:11px 16px; white-space:nowrap">{{ \Carbon\Carbon::parse($tr->date)->format('d M Y') }}</td>
-                            <td style="padding:11px 16px; color:oklch(0.5 0.15 20); font-weight:500">{{ $tr->fromAccount?->name ?? '-' }}</td>
-                            <td style="padding:11px 16px; color:oklch(0.4 0.12 145); font-weight:500">{{ $tr->toAccount?->name ?? '-' }}</td>
+                            <td style="padding:11px 16px; color:var(--color-negative); font-weight:500">{{ $tr->fromAccount?->name ?? '-' }}</td>
+                            <td style="padding:11px 16px; color:var(--color-positive); font-weight:500">{{ $tr->toAccount?->name ?? '-' }}</td>
                             <td style="padding:11px 16px; color:var(--text-muted)">
                                 @if($tr->reference_number)<span style="font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--text-main)">{{ $tr->reference_number }}</span>@endif
                                 @if($tr->reference_number && $tr->notes) · @endif

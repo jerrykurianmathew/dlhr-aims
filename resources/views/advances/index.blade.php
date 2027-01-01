@@ -79,8 +79,8 @@
                                 <div style="font-size:11px; color:var(--text-muted)">Out: {{ \Carbon\Carbon::parse($advance->check_out_date)->format('d M Y') }}</div>
                             @endif
                         </td>
-                        <td style="padding:12px 16px">
-                            <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:var(--border-light); font-size:11px; font-weight:500">
+                        <td style="padding:12px 16px; white-space:nowrap">
+                            <span class="aims-pill" style="padding:2px 8px; background:var(--badge-neutral-bg); color:var(--text-main); font-size:11px; font-weight:500">
                                 Rooms: {{ $advance->roomNumbersLabel() }}
                             </span>
                         </td>
@@ -88,11 +88,11 @@
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
                                 <span>{{ $advance->customer_name }}</span>
                                 @if($isCancelled)
-                                    <span style="padding:2px 6px; border-radius:10px; background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20); font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.02em">Cancelled</span>
+                                    <span class="aims-pill" style="padding:2px 6px; background:var(--badge-danger-bg); color:var(--badge-danger-fg); font-size:10px; text-transform:uppercase; letter-spacing:0.02em">Cancelled</span>
                                 @elseif($advance->is_consumed)
-                                    <span style="padding:2px 6px; border-radius:10px; background:#e8f5e9; color:#2e7d32; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.02em">Consumed</span>
+                                    <span class="aims-pill" style="padding:2px 6px; background:var(--badge-success-bg); color:var(--badge-success-fg); font-size:10px; text-transform:uppercase; letter-spacing:0.02em">Consumed</span>
                                 @else
-                                    <span style="padding:2px 6px; border-radius:10px; background:#e3f2fd; color:#1565c0; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.02em">Active</span>
+                                    <span class="aims-pill" style="padding:2px 6px; background:var(--badge-info-bg); color:var(--badge-info-fg); font-size:10px; text-transform:uppercase; letter-spacing:0.02em">Active</span>
                                 @endif
                             </div>
                             @if($advance->guest_phone)
@@ -120,12 +120,12 @@
                         </td>
                         <td style="padding:12px 16px; white-space:nowrap">
                             @if(!empty($advance->zoho_applied_at))
-                                <span title="Applied to invoice in Zoho (Payment ID: {{ $advance->zoho_payment_id }})" style="display:inline-block; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.92 0.06 155); color:oklch(0.38 0.12 155)">Applied</span>
+                                <span class="aims-pill" title="Applied to invoice in Zoho (Payment ID: {{ $advance->zoho_payment_id }})" style="padding:2px 8px; font-size:11px; background:var(--badge-success-bg); color:var(--badge-success-fg)">Applied</span>
                             @elseif(!empty($advance->zoho_payment_id))
-                                <span title="Customer Advance synced (Payment ID: {{ $advance->zoho_payment_id }})" style="display:inline-block; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.93 0.04 230); color:oklch(0.4 0.12 240)">Synced</span>
+                                <span class="aims-pill" title="Customer Advance synced (Payment ID: {{ $advance->zoho_payment_id }})" style="padding:2px 8px; font-size:11px; background:var(--badge-info-bg); color:var(--badge-info-fg)">Synced</span>
                             @elseif(!empty($advance->zoho_sync_error))
                                 <div style="display:flex; align-items:center; gap:6px">
-                                    <span title="{{ $advance->zoho_sync_error }}" style="display:inline-block; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20)">Failed</span>
+                                    <span class="aims-pill" title="{{ $advance->zoho_sync_error }}" style="padding:2px 8px; font-size:11px; background:var(--badge-danger-bg); color:var(--badge-danger-fg)">Failed</span>
                                     @if(($zohoConfigured ?? false) && auth()->user()?->canWriteOperations() && !$isCancelled)
                                         <form action="{{ route('advances.sync-zoho', $advance) }}" method="POST" style="margin:0">
                                             @csrf
@@ -190,7 +190,7 @@
                         <label style="font-size:12px; font-weight:500; color:var(--text-muted)">Reason / Refund Note</label>
                         <input type="text" name="reason" placeholder="e.g. Guest cancelled, refunded via UPI" style="padding:8px 10px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-app); color:var(--text-main); font-size:13px">
                     </div>
-                    <label x-show="cancelHasZoho" style="display:flex; align-items:flex-start; gap:8px; font-size:12px; color:oklch(0.45 0.14 20); cursor:pointer">
+                    <label x-show="cancelHasZoho" style="display:flex; align-items:flex-start; gap:8px; font-size:12px; color:var(--color-negative); cursor:pointer">
                         <input type="checkbox" name="delete_in_zoho" value="1" checked style="margin-top:2px">
                         <span>Also delete the synced Customer Advance in Zoho Books (only if GST for that month has not been filed).</span>
                     </label>

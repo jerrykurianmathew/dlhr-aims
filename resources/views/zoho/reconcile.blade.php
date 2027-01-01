@@ -39,7 +39,7 @@
             <button type="submit" style="padding:8px 14px; background:var(--bg-button); color:var(--text-main); border:1px solid var(--border-color); font-size:13px; font-weight:500; cursor:pointer; border-radius:2px">Load Month</button>
             <span style="font-size:11.5px; color:var(--text-muted)">Counts &amp; batch sync ignore pre-<strong>{{ $syncStartDate }}</strong> legacy records.</span>
             @if(!$zohoConfigured)
-                <span style="font-size:12.5px; color:oklch(0.5 0.15 20)">Zoho Books is not connected yet. Configure it in Settings &rarr; Zoho Books.</span>
+                <span style="font-size:12.5px; color:var(--color-negative)">Zoho Books is not connected yet. Configure it in Settings &rarr; Zoho Books.</span>
             @endif
         </form>
 
@@ -48,22 +48,22 @@
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:16px 18px; border-radius:2px">
                 <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:600">Advances</div>
                 <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; margin-top:4px">{{ $pendingCounts['advances_pending'] }} pending</div>
-                <div style="font-size:12px; color:{{ $pendingCounts['advances_failed'] > 0 ? 'oklch(0.5 0.16 20)' : 'var(--text-muted)' }}; margin-top:2px">{{ $pendingCounts['advances_failed'] }} failed</div>
+                <div style="font-size:12px; color:{{ $pendingCounts['advances_failed'] > 0 ? 'var(--color-negative)' : 'var(--text-muted)' }}; margin-top:2px">{{ $pendingCounts['advances_failed'] }} failed</div>
             </div>
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:16px 18px; border-radius:2px">
                 <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:600">Invoices</div>
                 <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; margin-top:4px">{{ $pendingCounts['invoices_pending'] }} pending</div>
-                <div style="font-size:12px; color:{{ $pendingCounts['invoices_failed'] > 0 ? 'oklch(0.5 0.16 20)' : 'var(--text-muted)' }}; margin-top:2px">{{ $pendingCounts['invoices_failed'] }} failed</div>
+                <div style="font-size:12px; color:{{ $pendingCounts['invoices_failed'] > 0 ? 'var(--color-negative)' : 'var(--text-muted)' }}; margin-top:2px">{{ $pendingCounts['invoices_failed'] }} failed</div>
             </div>
             <div style="background:var(--bg-card); border:1px solid var(--border-color); padding:16px 18px; border-radius:2px">
                 <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:600">Expenses</div>
                 <div style="font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; margin-top:4px">{{ $pendingCounts['expenses_pending'] }} pending</div>
-                <div style="font-size:12px; color:{{ $pendingCounts['expenses_failed'] > 0 ? 'oklch(0.5 0.16 20)' : 'var(--text-muted)' }}; margin-top:2px">{{ $pendingCounts['expenses_failed'] }} failed</div>
+                <div style="font-size:12px; color:{{ $pendingCounts['expenses_failed'] > 0 ? 'var(--color-negative)' : 'var(--text-muted)' }}; margin-top:2px">{{ $pendingCounts['expenses_failed'] }} failed</div>
             </div>
         </div>
 
         @if($reconcileError)
-            <div style="padding:12px 16px; border:1px solid oklch(0.6 0.15 20 / 0.5); background:oklch(0.95 0.04 20); color:oklch(0.4 0.15 20); font-size:13px; border-radius:2px">
+            <div style="padding:12px 16px; border:1px solid var(--alert-danger-bd); background:var(--alert-danger-bg); color:var(--alert-danger-fg); font-size:13px; border-radius:2px">
                 Live compare failed: {{ $reconcileError }}
             </div>
         @endif
@@ -74,7 +74,7 @@
                 <div style="padding:12px 18px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); font-weight:600; font-size:14px">
                     Live Comparison: {{ $reconciliation['start_date'] }} to {{ $reconciliation['end_date'] }}
                 </div>
-                <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left">
+                <table style="width:100%; min-width:560px; border-collapse:collapse; font-size:13px; text-align:left">
                     <thead>
                         <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
                             <th style="padding:10px 16px; color:var(--text-muted)">Metric</th>
@@ -92,15 +92,15 @@
                         </tr>
                         <tr style="border-bottom:1px solid var(--border-color)">
                             <td style="padding:10px 16px; font-weight:500">Invoices Total (INR)</td>
-                            <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($reconciliation['aims_invoice_total'], 2) }}</td>
-                            <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">₹{{ number_format($reconciliation['zoho_invoice_total'], 2) }}</td>
-                            <td style="padding:10px 16px; text-align:right; font-weight:600; color:{{ abs($reconciliation['invoice_total_diff']) > 1 ? 'oklch(0.5 0.16 20)' : 'var(--accent)' }}">₹{{ number_format($reconciliation['invoice_total_diff'], 2) }}</td>
+                            <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap">₹{{ number_format($reconciliation['aims_invoice_total'], 2) }}</td>
+                            <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap">₹{{ number_format($reconciliation['zoho_invoice_total'], 2) }}</td>
+                            <td style="padding:10px 16px; text-align:right; font-weight:600; white-space:nowrap; color:{{ abs($reconciliation['invoice_total_diff']) > 1 ? 'var(--color-negative)' : 'var(--accent)' }}">₹{{ number_format($reconciliation['invoice_total_diff'], 2) }}</td>
                         </tr>
                         <tr style="border-bottom:1px solid var(--border-color)">
                             <td style="padding:10px 16px; font-weight:500">Advances Received (11A) Count / Total</td>
-                            <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ $reconciliation['aims_advance_count'] }} / ₹{{ number_format($reconciliation['aims_advance_total'], 2) }}</td>
-                            <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums">{{ $reconciliation['zoho_advance_count'] }} / ₹{{ number_format($reconciliation['zoho_advance_total'], 2) }}</td>
-                            <td style="padding:10px 16px; text-align:right; font-weight:600; color:{{ abs($reconciliation['advance_total_diff']) > 0.01 ? 'oklch(0.5 0.16 20)' : 'var(--accent)' }}">₹{{ number_format($reconciliation['advance_total_diff'], 2) }}</td>
+                            <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap">{{ $reconciliation['aims_advance_count'] }} / ₹{{ number_format($reconciliation['aims_advance_total'], 2) }}</td>
+                            <td style="padding:10px 16px; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap">{{ $reconciliation['zoho_advance_count'] }} / ₹{{ number_format($reconciliation['zoho_advance_total'], 2) }}</td>
+                            <td style="padding:10px 16px; text-align:right; font-weight:600; white-space:nowrap; color:{{ abs($reconciliation['advance_total_diff']) > 0.01 ? 'var(--color-negative)' : 'var(--accent)' }}">₹{{ number_format($reconciliation['advance_total_diff'], 2) }}</td>
                         </tr>
                         <tr>
                             <td style="padding:10px 16px; font-weight:500">AIMS Net GST Liability (Inv + 11A &minus; 11B)</td>
@@ -129,10 +129,10 @@
                 <div style="border:1px solid var(--border-color); background:var(--bg-card); border-radius:2px; padding:16px 18px">
                     <div style="font-weight:600; font-size:14px; margin-bottom:8px">Zoho Data Quality Flags</div>
                     <div style="font-size:12.5px; display:flex; flex-direction:column; gap:6px">
-                        <div>Consumed in AIMS but still unused in Zoho: <strong style="color:{{ count($reconciliation['unapplied_consumed_advances']) > 0 ? 'oklch(0.5 0.16 20)' : 'var(--accent)' }}">{{ count($reconciliation['unapplied_consumed_advances']) }}</strong></div>
-                        <div>Zoho advances missing GST <code>tax_id</code>: <strong style="color:{{ count($reconciliation['zoho_advances_missing_tax']) > 0 ? 'oklch(0.5 0.16 20)' : 'var(--accent)' }}">{{ count($reconciliation['zoho_advances_missing_tax']) }}</strong></div>
-                        <div>Payments using lowercase <code>upi</code>/<code>cash</code>: <strong style="color:{{ count($reconciliation['lowercase_mode_payments']) > 0 ? 'oklch(0.5 0.14 50)' : 'var(--accent)' }}">{{ count($reconciliation['lowercase_mode_payments']) }}</strong></div>
-                        <div>Open Zoho invoices (balance &gt; 0): <strong style="color:{{ count($reconciliation['zoho_open_invoices']) > 0 ? 'oklch(0.5 0.16 20)' : 'var(--accent)' }}">{{ count($reconciliation['zoho_open_invoices']) }}</strong></div>
+                        <div>Consumed in AIMS but still unused in Zoho: <strong style="color:{{ count($reconciliation['unapplied_consumed_advances']) > 0 ? 'var(--color-negative)' : 'var(--accent)' }}">{{ count($reconciliation['unapplied_consumed_advances']) }}</strong></div>
+                        <div>Zoho advances missing GST <code>tax_id</code>: <strong style="color:{{ count($reconciliation['zoho_advances_missing_tax']) > 0 ? 'var(--color-negative)' : 'var(--accent)' }}">{{ count($reconciliation['zoho_advances_missing_tax']) }}</strong></div>
+                        <div>Payments using lowercase <code>upi</code>/<code>cash</code>: <strong style="color:{{ count($reconciliation['lowercase_mode_payments']) > 0 ? 'var(--color-warning)' : 'var(--accent)' }}">{{ count($reconciliation['lowercase_mode_payments']) }}</strong></div>
+                        <div>Open Zoho invoices (balance &gt; 0): <strong style="color:{{ count($reconciliation['zoho_open_invoices']) > 0 ? 'var(--color-negative)' : 'var(--accent)' }}">{{ count($reconciliation['zoho_open_invoices']) }}</strong></div>
                     </div>
                 </div>
             </div>
@@ -141,7 +141,7 @@
             @if($reconciliation['unlinked_aims_invoices']->count() > 0)
                 <div style="border:1px solid var(--border-color); background:var(--bg-card); border-radius:2px; overflow-x:auto">
                     <div style="padding:12px 18px; border-bottom:1px solid var(--border-color); background:var(--bg-sidebar); font-weight:600; font-size:14px">Unlinked AIMS Invoices ({{ $reconciliation['unlinked_aims_invoices']->count() }})</div>
-                    <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left">
+                    <table style="width:100%; min-width:560px; border-collapse:collapse; font-size:13px; text-align:left">
                         <thead>
                             <tr style="border-bottom:1px solid var(--border-color); background:var(--hover-bg)">
                                 <th style="padding:8px 14px">AIMS Invoice</th>
@@ -155,9 +155,9 @@
                             @foreach($reconciliation['unlinked_aims_invoices'] as $ai)
                                 @php $suggestion = $reconciliation['match_suggestions'][$ai->id] ?? null; @endphp
                                 <tr style="border-bottom:1px solid var(--border-color)">
-                                    <td style="padding:8px 14px; font-family:'IBM Plex Mono',monospace"><a href="{{ route('invoices.show', $ai) }}" style="color:var(--accent); text-decoration:none">{{ $ai->invoice_number }}</a></td>
-                                    <td style="padding:8px 14px">{{ $ai->invoice_date }}</td>
-                                    <td style="padding:8px 14px; text-align:right">₹{{ number_format($ai->total_amount, 2) }}</td>
+                                    <td style="padding:8px 14px; font-family:'IBM Plex Mono',monospace; white-space:nowrap"><a href="{{ route('invoices.show', $ai) }}" style="color:var(--accent); text-decoration:none">{{ $ai->invoice_number }}</a></td>
+                                    <td style="padding:8px 14px; white-space:nowrap">{{ $ai->invoice_date }}</td>
+                                    <td style="padding:8px 14px; text-align:right; white-space:nowrap">₹{{ number_format($ai->total_amount, 2) }}</td>
                                     <td style="padding:8px 14px">
                                         @if($suggestion)
                                             <span>{{ $suggestion['invoice_number'] }} ({{ $suggestion['invoice_id'] }}) · ₹{{ number_format($suggestion['total'] ?? 0, 2) }}</span>
@@ -186,7 +186,7 @@
         @if($failedAdvances->count() > 0 || $failedInvoices->count() > 0 || $failedExpenses->count() > 0)
             <div style="border:1px solid oklch(0.6 0.15 20 / 0.4); background:var(--bg-card); border-radius:2px; padding:16px 18px; display:flex; flex-direction:column; gap:10px">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
-                    <div style="font-weight:600; font-size:14px; color:oklch(0.45 0.16 20)">Failed Sync Items</div>
+                    <div style="font-weight:600; font-size:14px; color:var(--color-negative)">Failed Sync Items</div>
                     @if(auth()->user()?->canWriteOperations() && $failedInvoices->contains(fn ($fi) => $fi->invoice_date < $syncStartDate))
                         <form action="{{ route('zoho.clear-pre-cutoff') }}" method="POST" style="margin:0" onsubmit="return confirm('Clear Zoho link & error on all failed invoices dated before {{ $syncStartDate }}? Make sure any unwanted Zoho drafts are deleted in Zoho Books too.');">
                             @csrf

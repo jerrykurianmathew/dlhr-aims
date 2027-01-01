@@ -18,7 +18,7 @@
                 @error('name') <span style="font-size:11px; color:oklch(0.6 0.15 20)">{{ $message }}</span> @enderror
             </div>
 
-            <div style="display:flex; gap:16px">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                     <label for="phone" style="font-size:12px; font-weight:500; color:var(--text-muted)">Phone Number</label>
                     <input type="text" name="phone" id="phone" value="{{ old('phone') }}" style="padding:10px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main)">
@@ -31,7 +31,7 @@
                 </div>
             </div>
 
-            <div style="display:flex; gap:16px">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div style="display:flex; flex-direction:column; gap:6px; flex:1">
                     <label for="company_name" style="font-size:12px; font-weight:500; color:var(--text-muted)">Company Name</label>
                     <input type="text" name="company_name" id="company_name" value="{{ old('company_name') }}" style="padding:10px 12px; border:1px solid var(--border-color); border-radius:2px; font-size:14px; background:var(--bg-app); color:var(--text-main)">

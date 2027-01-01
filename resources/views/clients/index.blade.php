@@ -5,7 +5,7 @@
             <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Clients</h1>
         </div>
         @if(auth()->user()?->canWriteOperations())
-        <div style="display:flex; align-items:center; gap:10px">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
             <button id="delete-selected-btn" onclick="submitBulkDelete()" style="display:none; padding:8px 14px; background:oklch(0.6 0.15 20); color:white; font-size:12.5px; font-weight:500; cursor:pointer; border:none; letter-spacing:0.01em; border-radius:2px;">Delete Selected</button>
             <a href="{{ route('clients.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; text-decoration:none" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New client</a>
         </div>
@@ -17,7 +17,9 @@
             <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13.5px">
                 <thead>
                     <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
-                        <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
+                        @if(auth()->user()?->canWriteOperations())
+                            <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
+                        @endif
                         <x-sortable-header column="name" title="Name" :isDefault="true" />
                         <x-sortable-header column="contact" title="Contact" />
                         <x-sortable-header column="company" title="Company / GST" />
@@ -26,8 +28,10 @@
                 </thead>
                 <tbody>
                     @forelse ($clients as $client)
-                        <tr style="border-bottom:1px solid oklch(0.28 0.02 60 / 0.08)" onmouseover="this.style.background='oklch(0.28 0.02 60 / 0.03)'" onmouseout="this.style.background='transparent'">
-                            <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $client->id }}" onclick="toggleRow()"></td>
+                        <tr style="border-bottom:1px solid var(--border-color)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
+                            @if(auth()->user()?->canWriteOperations())
+                                <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $client->id }}" onclick="toggleRow()"></td>
+                            @endif
                             <td style="padding:12px 16px; font-weight:500">{{ $client->name }}</td>
                             <td style="padding:12px 16px; color:var(--text-muted)">
                                 <div style="display:flex; flex-direction:column; gap:2px">
@@ -41,7 +45,7 @@
                                     <span style="font-size:12px">{{ $client->gst_number }}</span>
                                 </div>
                             </td>
-                            <td style="padding:12px 16px; text-align:right">
+                            <td style="padding:12px 16px; text-align:right; white-space:nowrap">
                                 @if(auth()->user()?->canWriteOperations())
                                     <a href="{{ route('clients.edit', $client) }}" style="font-size:12px; color:var(--accent); margin-right:10px">Edit</a>
                                     <form action="{{ route('clients.destroy', $client) }}" method="POST" style="display:inline" onsubmit="return confirm('Are you sure you want to delete this client?');">
@@ -56,7 +60,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" style="padding:32px 16px; text-align:center; color:var(--text-muted)">No clients found.</td>
+                            <td colspan="{{ auth()->user()?->canWriteOperations() ? 5 : 4 }}" style="padding:32px 16px; text-align:center; color:var(--text-muted)">No clients found.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -81,14 +85,17 @@
             }
             
             function toggleRow() {
-                const allChecked = Array.from(document.querySelectorAll('.row-checkbox')).every(cb => cb.checked);
-                document.getElementById('select-all').checked = allChecked;
+                const checkboxes = Array.from(document.querySelectorAll('.row-checkbox'));
+                const allChecked = checkboxes.length > 0 && checkboxes.every(cb => cb.checked);
+                const selectAll = document.getElementById('select-all');
+                if (selectAll) selectAll.checked = allChecked;
                 updateDeleteButton();
             }
             
             function updateDeleteButton() {
                 const anyChecked = Array.from(document.querySelectorAll('.row-checkbox')).some(cb => cb.checked);
-                document.getElementById('delete-selected-btn').style.display = anyChecked ? 'inline-block' : 'none';
+                const btn = document.getElementById('delete-selected-btn');
+                if (btn) btn.style.display = anyChecked ? 'inline-block' : 'none';
             }
             
             function submitBulkDelete() {

@@ -148,7 +148,7 @@
             <div style="font-size:12px; font-weight:600; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">
                 {{ auth()->user()?->name }}
             </div>
-            <span style="padding:2px 7px; border-radius:10px; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; background:var(--border-light); color:var(--accent)">
+            <span class="aims-pill" style="padding:2px 7px; font-size:10px; text-transform:uppercase; letter-spacing:0.04em; background:var(--badge-neutral-bg); color:var(--accent); flex-shrink:0">
                 {{ auth()->user()?->roleLabel() }}
             </span>
         </div>

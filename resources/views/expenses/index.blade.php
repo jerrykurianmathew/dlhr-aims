@@ -6,7 +6,7 @@
         </div>
         @if(auth()->user()?->canWriteOperations())
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
-            <div id="bulk-actions-bar" style="display:none; align-items:center; gap:8px">
+            <div id="bulk-actions-bar" style="display:none; align-items:center; gap:8px; flex-wrap:wrap">
                 <select id="bulk-category-select" style="padding:7px 10px; font-size:12.5px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
                     <option value="">Move selected to category...</option>
                     @foreach($categories as $category)
@@ -27,7 +27,7 @@
     <div style="display:flex; flex-direction:column; gap:20px">
         <!-- Search and filters -->
         <form method="GET" action="{{ route('expenses.index') }}" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">
-            <input type="text" name="search" value="{{ request('search') }}" placeholder="Search notes or category..." style="width:280px; padding:8px 12px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
+            <input type="text" name="search" value="{{ request('search') }}" placeholder="Search notes or category..." style="width:280px; max-width:100%; padding:8px 12px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
             <select name="category_id" onchange="this.form.submit()" style="padding:8px 12px; font-size:13px; border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); color:var(--text-main)">
                 <option value="">All Categories</option>
                 @foreach($categories as $category)
@@ -65,9 +65,9 @@
                         @if(auth()->user()?->canWriteOperations())
                             <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $expense->id }}" onclick="toggleRow()"></td>
                         @endif
-                        <td style="padding:12px 16px">{{ \Carbon\Carbon::parse($expense->date)->format('d M Y') }}</td>
-                        <td style="padding:12px 16px">
-                            <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:{{ $expense->category->is_operational ? 'var(--border-light)' : 'oklch(0.92 0.05 60)' }}; color:{{ $expense->category->is_operational ? 'inherit' : 'oklch(0.45 0.12 50)' }}; font-size:11px; font-weight:500">
+                        <td style="padding:12px 16px; white-space:nowrap">{{ \Carbon\Carbon::parse($expense->date)->format('d M Y') }}</td>
+                        <td style="padding:12px 16px; white-space:nowrap">
+                            <span class="aims-pill" style="padding:2px 8px; background:{{ $expense->category->is_operational ? 'var(--badge-neutral-bg)' : 'var(--badge-warn-bg)' }}; color:{{ $expense->category->is_operational ? 'var(--text-main)' : 'var(--badge-warn-fg)' }}; font-size:11px; font-weight:500">
                                 {{ $expense->category->name }}{{ !$expense->category->is_operational ? ' · Drawings' : '' }}
                             </span>
                         </td>
@@ -86,15 +86,15 @@
                         <td style="padding:12px 16px; text-align:right; font-weight:500; font-variant-numeric:tabular-nums">
                             <div>₹{{ number_format($expense->amount, 2) }}</div>
                             @if((float) ($expense->gst_amount ?? 0) > 0)
-                                <div style="font-size:10.5px; color:oklch(0.4 0.12 240); font-weight:600">ITC ₹{{ number_format($expense->gst_amount, 2) }}</div>
+                                <div style="font-size:10.5px; color:var(--color-info); font-weight:600">ITC ₹{{ number_format($expense->gst_amount, 2) }}</div>
                             @endif
                         </td>
                         <td style="padding:12px 16px; white-space:nowrap">
                             @if(!empty($expense->zoho_expense_id))
-                                <span title="Zoho ID: {{ $expense->zoho_expense_id }} ({{ $expense->zoho_sync_type ?? 'expense' }})" style="display:inline-block; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.92 0.06 155); color:oklch(0.38 0.12 155)">Synced</span>
+                                <span class="aims-pill" title="Zoho ID: {{ $expense->zoho_expense_id }} ({{ $expense->zoho_sync_type ?? 'expense' }})" style="padding:2px 8px; font-size:11px; background:var(--badge-success-bg); color:var(--badge-success-fg)">Synced</span>
                             @elseif(!empty($expense->zoho_sync_error))
                                 <div style="display:flex; align-items:center; gap:6px">
-                                    <span title="{{ $expense->zoho_sync_error }}" style="display:inline-block; padding:2px 8px; border-radius:12px; font-size:11px; font-weight:600; background:oklch(0.94 0.05 20); color:oklch(0.45 0.16 20)">Failed</span>
+                                    <span class="aims-pill" title="{{ $expense->zoho_sync_error }}" style="padding:2px 8px; font-size:11px; background:var(--badge-danger-bg); color:var(--badge-danger-fg)">Failed</span>
                                     @if(($zohoConfigured ?? false) && auth()->user()?->canWriteOperations())
                                         <form action="{{ route('expenses.sync-zoho', $expense) }}" method="POST" style="margin:0">
                                             @csrf
@@ -111,7 +111,7 @@
                                 <span style="font-size:12px; color:var(--text-muted)">-</span>
                             @endif
                         </td>
-                        <td style="padding:12px 16px; text-align:right">
+                        <td style="padding:12px 16px; text-align:right; white-space:nowrap">
                             <div style="display:flex; gap:8px; justify-content:flex-end; align-items:center">
                                 @if($expense->receipt_image)
                                     <a href="{{ Storage::url($expense->receipt_image) }}" target="_blank" style="color:var(--accent); text-decoration:none; font-size:12px">Receipt</a>

@@ -5,7 +5,7 @@
             <h1 style="margin:0; font-family:'Source Serif 4',serif; font-size:25px; font-weight:600; letter-spacing:-0.015em; line-height:1.1">Rooms</h1>
         </div>
         @if(auth()->user()?->canWriteOperations())
-        <div style="display:flex; align-items:center; gap:10px">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
             <button id="delete-selected-btn" onclick="submitBulkDelete()" style="display:none; padding:8px 14px; background:oklch(0.6 0.15 20); color:white; font-size:12.5px; font-weight:500; cursor:pointer; border:none; letter-spacing:0.01em; border-radius:2px;">Delete Selected</button>
             <a href="{{ route('rooms.create') }}" style="padding:8px 14px; background:var(--text-main); color:var(--bg-card); font-size:12.5px; font-weight:500; cursor:pointer; letter-spacing:0.01em; text-decoration:none; border-radius:2px" onmouseover="this.style.background='var(--text-main-hover)'" onmouseout="this.style.background='var(--text-main)'">New Room</a>
         </div>
@@ -17,7 +17,9 @@
             <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13.5px">
                 <thead>
                     <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
-                        <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
+                        @if(auth()->user()?->canWriteOperations())
+                            <th style="width:40px; padding:12px 16px;"><input type="checkbox" id="select-all" onclick="toggleAll(this)"></th>
+                        @endif
                         <x-sortable-header column="room_number" title="Room Number" :isDefault="true" />
                         <x-sortable-header column="room_type" title="Type" />
                         <x-sortable-header column="base_rate" title="Base Rate (₹)" defaultDirection="desc" />
@@ -28,20 +30,22 @@
                 <tbody>
                     @forelse ($rooms as $room)
                         <tr style="border-bottom:1px solid var(--border-color)" onmouseover="this.style.background='var(--hover-bg)'" onmouseout="this.style.background='transparent'">
-                            <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $room->id }}" onclick="toggleRow()"></td>
+                            @if(auth()->user()?->canWriteOperations())
+                                <td style="padding:12px 16px;"><input type="checkbox" class="row-checkbox" value="{{ $room->id }}" onclick="toggleRow()"></td>
+                            @endif
                             <td style="padding:12px 16px; font-weight:500">{{ $room->room_number }}</td>
                             <td style="padding:12px 16px; color:var(--text-muted)">{{ $room->room_type }}</td>
                             <td style="padding:12px 16px; color:var(--text-muted)">₹{{ number_format($room->base_rate, 2) }}</td>
                             <td style="padding:12px 16px">
                                 @if($room->status == 'available')
-                                    <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:oklch(0.95 0.05 140); color:oklch(0.3 0.1 140); font-size:11px; font-weight:500">Available</span>
+                                    <span class="aims-pill" style="padding:2px 8px; background:var(--badge-success-bg); color:var(--badge-success-fg); font-size:11px; font-weight:500">Available</span>
                                 @elseif($room->status == 'occupied')
-                                    <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:oklch(0.95 0.05 20); color:oklch(0.4 0.1 20); font-size:11px; font-weight:500">Occupied</span>
+                                    <span class="aims-pill" style="padding:2px 8px; background:var(--badge-danger-bg); color:var(--badge-danger-fg); font-size:11px; font-weight:500">Occupied</span>
                                 @else
-                                    <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:var(--border-light); color:var(--text-muted); font-size:11px; font-weight:500">Maintenance</span>
+                                    <span class="aims-pill" style="padding:2px 8px; background:var(--badge-neutral-bg); color:var(--badge-neutral-fg); font-size:11px; font-weight:500">Maintenance</span>
                                 @endif
                             </td>
-                            <td style="padding:12px 16px; text-align:right">
+                            <td style="padding:12px 16px; text-align:right; white-space:nowrap">
                                 @if(auth()->user()?->canWriteOperations())
                                     <a href="{{ route('rooms.edit', $room) }}" style="font-size:12px; color:var(--accent); margin-right:10px; text-decoration:none">Edit</a>
                                     <form action="{{ route('rooms.destroy', $room) }}" method="POST" style="display:inline" onsubmit="return confirm('Are you sure you want to delete this room?');">
@@ -56,7 +60,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" style="padding:32px 16px; text-align:center; color:var(--text-muted)">No rooms found. <a href="{{ route('rooms.create') }}" style="color:var(--accent); text-decoration:none">Add one</a></td>
+                            <td colspan="{{ auth()->user()?->canWriteOperations() ? 6 : 5 }}" style="padding:32px 16px; text-align:center; color:var(--text-muted)">No rooms found. <a href="{{ route('rooms.create') }}" style="color:var(--accent); text-decoration:none">Add one</a></td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -81,14 +85,17 @@
             }
             
             function toggleRow() {
-                const allChecked = Array.from(document.querySelectorAll('.row-checkbox')).every(cb => cb.checked);
-                document.getElementById('select-all').checked = allChecked;
+                const checkboxes = Array.from(document.querySelectorAll('.row-checkbox'));
+                const allChecked = checkboxes.length > 0 && checkboxes.every(cb => cb.checked);
+                const selectAll = document.getElementById('select-all');
+                if (selectAll) selectAll.checked = allChecked;
                 updateDeleteButton();
             }
             
             function updateDeleteButton() {
                 const anyChecked = Array.from(document.querySelectorAll('.row-checkbox')).some(cb => cb.checked);
-                document.getElementById('delete-selected-btn').style.display = anyChecked ? 'inline-block' : 'none';
+                const btn = document.getElementById('delete-selected-btn');
+                if (btn) btn.style.display = anyChecked ? 'inline-block' : 'none';
             }
             
             function submitBulkDelete() {

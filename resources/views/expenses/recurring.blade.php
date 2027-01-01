@@ -65,7 +65,7 @@
 
         <!-- Template List -->
         <div style="border:1px solid var(--border-color); border-radius:2px; background:var(--bg-card); overflow-x:auto">
-            <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px">
+            <table style="width:100%; min-width:640px; border-collapse:collapse; text-align:left; font-size:13px">
                 <thead>
                     <tr style="border-bottom:1px solid var(--border-color); background:var(--bg-sidebar)">
                         <th style="padding:11px 16px; font-weight:600; color:var(--text-muted); font-size:11px; text-transform:uppercase">Template</th>
@@ -95,7 +95,7 @@
                             <td style="padding:12px 16px; text-align:right; font-variant-numeric:tabular-nums; font-weight:600">₹{{ number_format($tpl->amount, 2) }}</td>
                             <td style="padding:12px 16px">
                                 @if($tpl->last_logged_month === $currentMonth)
-                                    <span style="padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; background:oklch(0.92 0.06 155); color:var(--accent)">Logged {{ $currentMonth }}</span>
+                                    <span class="aims-pill" style="padding:2px 8px; font-size:11px; background:var(--badge-success-bg); color:var(--badge-success-fg)">Logged {{ $currentMonth }}</span>
                                 @elseif($tpl->last_logged_month)
                                     <span style="font-size:11.5px; color:var(--text-muted)">Last: {{ $tpl->last_logged_month }}</span>
                                 @else

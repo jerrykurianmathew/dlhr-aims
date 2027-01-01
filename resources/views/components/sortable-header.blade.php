@@ -15,7 +15,7 @@
     $url = request()->fullUrlWithQuery(['sort' => $column, 'direction' => $nextDirection, 'page' => 1]);
 @endphp
 
-<th style="padding:12px 16px; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:0.05em; text-align:{{ $align }}; color:{{ $isActive ? 'var(--text-main)' : 'var(--text-muted)' }}; user-select:none;">
+<th style="padding:12px 16px; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:0.05em; white-space:nowrap; text-align:{{ $align }}; color:{{ $isActive ? 'var(--text-main)' : 'var(--text-muted)' }}; user-select:none;">
     <a href="{{ $url }}" style="display:inline-flex; align-items:center; justify-content:{{ $align === 'right' ? 'flex-end' : ($align === 'center' ? 'center' : 'flex-start') }}; gap:5px; color:inherit; text-decoration:none; cursor:pointer;" onmouseover="this.style.color='var(--text-main)'" onmouseout="this.style.color='{{ $isActive ? 'var(--text-main)' : 'var(--text-muted)' }}'" title="Sort by {{ $title ?? $slot }}">
         <span>{{ $title ?? $slot }}</span>
         <span style="display:inline-flex; align-items:center; justify-content:center; width:12px; height:12px; opacity:{{ $isActive ? '1' : '0.4' }}; color:{{ $isActive ? 'var(--accent)' : 'inherit' }}">
